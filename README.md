@@ -1,6 +1,6 @@
 # Shortlist
 
-A two-stage movie recommender on MovieLens 32M, built the way large platforms build theirs: a two-tower retrieval model narrows tens of thousands of movies to a few hundred candidates, then a ranking model picks the top 10. The splits, evaluation, baselines, models and serving are written from scratch. The full spec is in [docs/SPEC.md](docs/SPEC.md); the day-by-day plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+A two-stage movie recommender on MovieLens 32M, built the way large platforms build theirs: a two-tower retrieval model narrows tens of thousands of movies to a few hundred candidates, then a ranking model picks the top 10. The splits, evaluation, baselines, models and serving are written from scratch. The full spec is in [docs/SPEC.md](docs/SPEC.md); the step-by-step plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
