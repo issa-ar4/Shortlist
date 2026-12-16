@@ -13,3 +13,19 @@ Plain-language reasons for the main decisions. Each entry is updated in the same
 **Safe unzip.** Each archive entry is checked to stay inside the output folder before it is written, so a malformed archive can't write elsewhere on disk.
 
 **Tests stay offline.** The tests build a tiny MovieLens-shaped zip and serve it over a `file://` URL, which exercises the same streaming and hashing code without a network or the real 32M download.
+
+## Loading and cleaning (`data/load.py`)
+
+**polars, with an explicit schema.** MovieLens 32M has 32 million ratings. polars reads the CSV in parallel and keeps it in compact columns, and fixing the types up front (32-bit ids, 32-bit ratings) roughly halves memory against the defaults. Timestamps become UTC datetimes right away, because the time-based splits in the next step compare them against a cutoff date and a timezone mix-up there would leak future data.
+
+**Every dropped row is counted.** Cleaning returns how many rows each rule removed. On the real data these counts should be tiny or zero; a large number is a sign the file or the parsing is wrong, and it's better to see it at load time than as a strange metric later.
+
+**Repeated ratings keep the latest.** If someone rated a movie twice, the later rating is their current opinion. Ties on time keep the row that comes last in the file, so the result does not depend on sort stability.
+
+**Positive means a rating of 4 or more.** The spec treats these as the interactions to predict. The threshold is a parameter, because "liked" is a modelling choice worth revisiting, but every model uses the same default so their numbers compare.
+
+**Year from the title.** MovieLens has no year column; it is written in brackets at the end of the title, with a few titles missing it and TV series given as a range. The year is pulled out into its own nullable column, used later as an item feature, and the title is stored without it.
+
+## Synthetic data (`data/synthetic.py`)
+
+The build machine can't download from GroupLens, and tests should never need the network anyway. The generator writes the same three CSV files with the same columns and quirks (pipe-separated genres, "(no genres listed)", titles without a year), plants known bad rows so tests can check cleaning removes exactly those, and gives each user a favourite genre they rate highly. That signal matters later: a baseline or model that does no better than random on synthetic data has a bug. It is seeded and deterministic, so the same seed always writes byte-identical files.

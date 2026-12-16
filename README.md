@@ -10,6 +10,13 @@ A two-stage movie recommender on MovieLens 32M, built the way large platforms bu
 python -m shortlist.data.download --out data/raw
 ```
 
+- `shortlist.data.load`: reads `ratings.csv`, `movies.csv` and `tags.csv` with polars into typed tables with UTC timestamps, pulls the release year out of each title, splits genres into lists, and cleans the data: repeated ratings keep the latest one, ratings off the half-star scale and ratings for unknown movies are dropped, and tags are trimmed and lower-cased. Ratings of 4 or more count as positive interactions.
+- `shortlist.data.synthetic`: writes a small dataset in MovieLens's exact file format, with a few bad rows planted on purpose and users who prefer one genre, for tests and quick local runs.
+
+```sh
+python -m shortlist.data.synthetic --out data/synthetic
+```
+
 Splits, evaluation, baselines and models are not written yet.
 
 ## Running the tests

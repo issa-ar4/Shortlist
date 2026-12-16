@@ -5,7 +5,7 @@ Milestones from docs/SPEC.md split into 26 steps, each sized for one run. A run 
 `[Run locally]` steps: write the scripts and instructions, test them on a small sample, and stop there.
 
 - [x] Step 1 · M1 · Python package layout, CI (ruff + pytest), README, design notes, and dataset download with checksum verification and extraction
-- [ ] Step 2 · M1 · Loading and cleaning with polars, positive-interaction threshold, synthetic MovieLens-shaped fixture
+- [x] Step 2 · M1 · Loading and cleaning with polars, positive-interaction threshold, synthetic MovieLens-shaped fixture
 - [ ] Step 3 · M1 · Time-based train/validation/test splits and held-out cold-start users, with leak tests
 - [ ] Step 4 · M1 · Evaluation harness: Recall@K, NDCG@K, MRR, coverage, popularity bias, tested against hand-computed values
 - [ ] Step 5 · M2 · Feature tables (watch histories, genres/tags/year, popularity from training data only), with leak tests
