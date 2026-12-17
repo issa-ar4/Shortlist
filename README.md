@@ -17,7 +17,19 @@ python -m shortlist.data.download --out data/raw
 python -m shortlist.data.synthetic --out data/synthetic
 ```
 
-Splits, evaluation, baselines and models are not written yet.
+- `shortlist.data.splits`: splits ratings by time into train, validation and test, so models only ever learn from the past, and first sets aside a random share of users (5% by default) whose ratings stay out of all three for cold-start tests. Cutoffs can be dates you choose or picked from quantiles (80/10/10 by default). Every split is checked for leaks when it's made, and can be saved to and loaded from Parquet.
+
+```python
+from shortlist.data.load import load_movielens
+from shortlist.data.splits import SplitConfig, cutoffs_at_quantiles, split_by_time
+
+ratings = load_movielens("data/synthetic").ratings
+val_start, test_start = cutoffs_at_quantiles(ratings)
+splits = split_by_time(ratings, SplitConfig(val_start, test_start))
+splits.save("data/splits")
+```
+
+Evaluation, baselines and models are not written yet.
 
 ## Running the tests
 

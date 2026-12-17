@@ -29,3 +29,16 @@ Plain-language reasons for the main decisions. Each entry is updated in the same
 ## Synthetic data (`data/synthetic.py`)
 
 The build machine can't download from GroupLens, and tests should never need the network anyway. The generator writes the same three CSV files with the same columns and quirks (pipe-separated genres, "(no genres listed)", titles without a year), plants known bad rows so tests can check cleaning removes exactly those, and gives each user a favourite genre they rate highly. That signal matters later: a baseline or model that does no better than random on synthetic data has a bug. It is seeded and deterministic, so the same seed always writes byte-identical files.
+
+## Splits (`data/splits.py`)
+
+The split is by time, not at random. A random split puts ratings from 2023 in training and ratings from 2019 in test, so a model can learn tastes and popularity it could not have known at the time, and every metric comes out higher than it would in use. Here train is everything before `val_start`, validation is `[val_start, test_start)` and test is `[test_start, test_end)`. The windows are half-open, so a rating exactly on a cutoff belongs to the later set.
+
+Cold-start users are chosen before the time cut, and all their ratings go into a separate `cold_start` table. A model trained on `train` has then never seen them at all, which is the situation for a real new user. The choice depends only on the set of user ids and the seed, so reordering or duplicating rows doesn't change who is picked.
+
+Users who start rating after `val_start` are left in validation and test even though train has nothing on them, and so are movies released after the cutoff. Both happen in real use. The evaluation harness decides how to score them; dropping them here would hide the problem.
+
+`split_by_time` calls `Splits.validate` before returning. It checks every rating against its window, checks that no cold-start user shows up in train, validation or test, and checks that no rating sits in two sets. The tests plant each kind of leak on purpose and make sure it is caught, and check that the four sets together hold exactly the input.
+
+Splits keep every column, including the star rating, so the positive threshold is applied afterwards and cold-start tests can still use a new user's low ratings.
+
