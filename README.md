@@ -29,7 +29,18 @@ splits = split_by_time(ratings, SplitConfig(val_start, test_start))
 splits.save("data/splits")
 ```
 
-Evaluation, baselines and models are not written yet.
+- `shortlist.eval`: the evaluation harness every model will be scored with. It reports Recall@K, NDCG@K and MRR against each user's positive ratings in the evaluation window, plus two checks on what gets recommended overall: catalogue coverage and popularity bias (how popular the recommended movies are, and how many come from outside the most popular 20%). Popularity is measured on training data only. Each metric is tested against values worked out by hand.
+
+```python
+from shortlist.eval.harness import evaluate
+
+report = evaluate(model, splits.train, splits.test, catalogue=movie_ids, ks=(10, 100))
+print(report.table())
+```
+
+A model is any object with `recommend(user_ids, k)` that returns a ranked list of movie IDs per user.
+
+Baselines and models are not written yet.
 
 ## Running the tests
 
@@ -43,7 +54,7 @@ pytest -q
 
 ## Progress
 
-- [ ] 1. Foundations: CI, data download, time-based splits, evaluation harness, leak tests
+- [x] 1. Foundations: CI, data download, time-based splits, evaluation harness, leak tests
 - [ ] 2. Baselines: most popular, co-occurrence, ALS
 - [ ] 3. Two-tower retrieval with logQ correction
 - [ ] 4. Approximate search with FAISS

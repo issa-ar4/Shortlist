@@ -42,3 +42,11 @@ Users who start rating after `val_start` are left in validation and test even th
 
 Splits keep every column, including the star rating, so the positive threshold is applied afterwards and cold-start tests can still use a new user's low ratings.
 
+## Evaluation (`eval/`)
+
+- **One harness for every model.** Baselines, the two-tower model and the ranker will all be scored by `evaluate`, so their numbers are comparable. A model only has to implement `recommend(user_ids, k)`.
+- **What counts as a hit.** A movie the user rated 4 or more in the evaluation window. Users with no such rating there are left out, since every metric would be undefined for them. Relevance is binary; a 5-star and a 4-star rating count the same.
+- **Recall@K** divides by all of the user's relevant movies, not by `min(K, relevant)`. A heavy user can't reach 1.0 at K=10, which is the honest answer to the question retrieval will ask: how much of what the user wanted makes it into the candidate set.
+- **NDCG@K** gives a hit at rank `r` a weight of `1/log2(r+1)` and divides by the best score possible at that K, so a perfect list scores 1 whatever the number of relevant movies. **MRR** is the average of `1/rank` of the first hit in the top K, or 0 if there's none.
+- **Coverage and popularity bias.** A model that shows everyone the same blockbusters can still post decent recall. Three numbers catch that: coverage (the share of the catalogue that appears in anyone's top K), average recommendation popularity (the mean share of training users who liked each recommended movie), and long-tail share (the share of recommended slots filled by movies outside the most popular 20%).
+- **No peeking.** Popularity comes from the training split only. The harness also refuses lists with a repeated movie, which would count one hit twice, and lists longer than asked for.
