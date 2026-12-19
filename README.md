@@ -29,6 +29,16 @@ splits = split_by_time(ratings, SplitConfig(val_start, test_start))
 splits.save("data/splits")
 ```
 
+- `shortlist.data.features`: the feature tables every later model reads. Per user: the most recent movies they liked (up to 50, oldest first) with their times, plus rating counts and mean. Per movie: release year, genres, its most used tags, rating counts, mean rating and popularity. Anything learned from users' behaviour comes only from ratings and tags before the validation cutoff and never from cold-start users; a movie nobody has rated yet still gets its year, genres and zero counts. Tests check the tables by hand on a small example and show that adding any amount of future data changes nothing.
+
+```python
+from shortlist.data.features import features_from_splits
+
+ml = load_movielens("data/synthetic")
+features = features_from_splits(splits, ml.movies, ml.tags)
+features.save("data/features")
+```
+
 - `shortlist.eval`: the evaluation harness every model will be scored with. It reports Recall@K, NDCG@K and MRR against each user's positive ratings in the evaluation window, plus two checks on what gets recommended overall: catalogue coverage and popularity bias (how popular the recommended movies are, and how many come from outside the most popular 20%). Popularity is measured on training data only. Each metric is tested against values worked out by hand.
 
 ```python

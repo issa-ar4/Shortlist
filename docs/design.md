@@ -42,6 +42,15 @@ Users who start rating after `val_start` are left in validation and test even th
 
 Splits keep every column, including the star rating, so the positive threshold is applied afterwards and cold-start tests can still use a new user's low ratings.
 
+## Feature tables (`data/features.py`)
+
+- **One place for features.** The two-tower model, the ranker and the server all read user and movie features from these two tables, so proving the tables are free of leaks covers every model that uses them.
+- **Behaviour versus catalogue.** Anything learned from what users did (histories, counts, mean ratings, popularity, tags) uses only rows timestamped before the cutoff, which for training is the start of validation. Facts that come with the catalogue (year, genres) are known on day one and are used for every movie, so a movie released after the cutoff still has content features and zero counts, which is what cold-start recommendations for new movies will rely on.
+- **Cold-start users leave no trace.** Their ratings never reach the training split, and their tags are dropped too, as are tags from anyone with no training ratings. Otherwise a held-out user's opinions would reach the model through a movie's tags.
+- **Watch history.** The movies a user rated 4 or more, oldest first, cut to the most recent 50. Ties on time are ordered by movie id so the table is the same on every run. The times are kept beside the ids for recency features later.
+- **Tags.** User-written tags are noisy, so only tags used by at least two different users enter the vocabulary, and each movie keeps its 10 most used. Popularity is the share of training users who rated the movie positively, the same measure the evaluation harness uses, and a test checks the two agree.
+- **Leak tests.** `build_features` takes ratings and tags from any period and cuts them itself, then `check_no_leak` refuses tables with a time at or after the cutoff. The tests add future ratings, future tags and brand-new future users and require the tables to come out identical, check that features from the training split equal features from all ratings cut at the same time, and check that excluding a user removes their ratings and tags from every count.
+
 ## Evaluation (`eval/`)
 
 - **One harness for every model.** Baselines, the two-tower model and the ranker will all be scored by `evaluate`, so their numbers are comparable. A model only has to implement `recommend(user_ids, k)`.
