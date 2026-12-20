@@ -50,13 +50,23 @@ print(report.table())
 
 A model is any object with `recommend(user_ids, k)` that returns a ranked list of movie IDs per user.
 
-Baselines and models are not written yet.
+- `shortlist.baselines`: the two simple recommenders every learned model has to beat. `MostPopular` recommends the movies the most training users liked. `ItemCooccurrence` recommends movies that the same people liked alongside the user's recent favourites, using cosine similarity over users, and falls back to popularity for anyone without history. Both skip movies the user already rated. On the synthetic data, co-occurrence gets about four times the Recall@10 of most popular.
+
+```python
+from shortlist.baselines import ItemCooccurrence
+
+model = ItemCooccurrence().fit(splits.train)
+print(evaluate(model, splits.train, splits.test, catalogue=movie_ids).table())
+```
+
+ALS and the learned models are not written yet.
 
 ## Running the tests
 
 Requires Python 3.12. The tests use a tiny generated archive, so they never touch the network.
 
 ```sh
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # or a CUDA build
 pip install -e ".[dev]"
 ruff check . && ruff format --check .
 pytest -q
