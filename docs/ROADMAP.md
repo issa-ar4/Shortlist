@@ -10,7 +10,7 @@ Milestones from docs/SPEC.md split into 26 steps, each sized for one run. A run 
 - [x] Step 4 · M1 · Evaluation harness: Recall@K, NDCG@K, MRR, coverage, popularity bias, tested against hand-computed values
 - [x] Step 5 · M2 · Feature tables (watch histories, genres/tags/year, popularity from training data only), with leak tests
 - [x] Step 6 · M2 · Most-popular and item-to-item co-occurrence baselines
-- [ ] Step 7 · M2 · ALS matrix factorization written from scratch
+- [x] Step 7 · M2 · ALS matrix factorization written from scratch
 - [ ] Step 8 · M2 · Baseline evaluation runner; record numbers from a real run
 - [ ] Step 9 · M3 · Two-tower model: item tower and user tower with attention pooling
 - [ ] Step 10 · M3 · Training loop with in-batch sampled softmax and logQ correction

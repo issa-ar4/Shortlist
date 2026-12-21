@@ -59,7 +59,9 @@ model = ItemCooccurrence().fit(splits.train)
 print(evaluate(model, splits.train, splits.test, catalogue=movie_ids).table())
 ```
 
-ALS and the learned models are not written yet.
+- `shortlist.baselines.ALS`: matrix factorization for implicit feedback, written from scratch with alternating least squares (Hu, Koren and Volinsky, 2008). Every user and movie gets a learned vector, and a user's score for a movie is their dot product. Each pass solves all users in batches, then all movies, and tests check those solves against the textbook formula, check the training loss never rises, and check it finds two planted taste groups. On the synthetic data it scores about the same Recall@10 as co-occurrence and four times most popular.
+
+The learned models are not written yet.
 
 ## Running the tests
 
