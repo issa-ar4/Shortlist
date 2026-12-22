@@ -61,6 +61,13 @@ print(evaluate(model, splits.train, splits.test, catalogue=movie_ids).table())
 
 - `shortlist.baselines.ALS`: matrix factorization for implicit feedback, written from scratch with alternating least squares (Hu, Koren and Volinsky, 2008). Every user and movie gets a learned vector, and a user's score for a movie is their dot product. Each pass solves all users in batches, then all movies, and tests check those solves against the textbook formula, check the training loss never rises, and check it finds two planted taste groups. On the synthetic data it scores about the same Recall@10 as co-occurrence and four times most popular.
 
+- `bench/run_baselines.py`: fits every baseline on the same time split and scores it with the harness, twice: fitted on train and scored on validation, then refitted on train plus validation and scored on test. With `--record` it appends the table to [bench/RESULTS.md](bench/RESULTS.md) with the date, machine and exact command. The synthetic numbers there come from a real run; the MovieLens 32M numbers need a local run, because the build machine can't reach GroupLens.
+
+```sh
+python bench/run_baselines.py --synthetic --record "Synthetic baselines"
+python bench/run_baselines.py --data data/raw/ml-32m --record "MovieLens 32M baselines"
+```
+
 The learned models are not written yet.
 
 ## Running the tests

@@ -1,0 +1,40 @@
+# Results
+
+Every number here was printed by a script in `bench/`. Newest runs go at the bottom.
+
+## Synthetic data, 2,000 users and 1,000 movies
+
+- Date: 2026-12-22 01:42 UTC
+- Machine: os Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.30GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0
+- Command: `python bench/run_baselines.py --synthetic --users 2000 --movies 1000 --record 'Synthetic data, 2,000 users and 1,000 movies'`
+- Data: 2,000 users, 1,000 movies, 1,000 rated_movies, 66,382 ratings, 29,728 positives, 40 tags
+- Splits: 50,420 train, 6,304 val, 6,325 test, 3,333 cold_start, 100 cold_users
+- Cutoffs: validation from 2016-07-31, test from 2017-04-18
+- Settings: seed 0, ALS 64 factors x 15 iterations, co-occurrence 100 neighbours
+
+Test set, models refitted on train + validation:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| popular | 0.0096 | 0.1347 | 0.0045 | 0.0326 | 0.0046 | 0.1150 | 0.0000 | 0.0 | 0.1 |
+| cooccurrence | 0.0358 | 0.3513 | 0.0186 | 0.0900 | 0.0191 | 0.9910 | 0.8625 | 0.1 | 0.8 |
+| als | 0.0330 | 0.3020 | 0.0186 | 0.0785 | 0.0203 | 0.9800 | 0.6017 | 4.4 | 0.2 |
+
+Validation set, models fitted on train:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| popular | 0.0150 | 0.1526 | 0.0084 | 0.0391 | 0.0085 | 0.1140 | 0.0000 | 0.0 | 0.1 |
+| cooccurrence | 0.0353 | 0.3355 | 0.0195 | 0.0871 | 0.0203 | 0.9910 | 0.8673 | 0.1 | 0.8 |
+| als | 0.0387 | 0.2550 | 0.0239 | 0.0733 | 0.0280 | 0.9820 | 0.5916 | 4.5 | 0.2 |
+
+## MovieLens 32M baselines
+
+Not run yet. The build machine can't download from GroupLens, so this run has to happen on a local machine (about 1 GB of disk for the archive and a few GB of RAM):
+
+```sh
+python -m shortlist.data.download --out data/raw
+python bench/run_baselines.py --data data/raw/ml-32m --record "MovieLens 32M baselines"
+```
+
+The second command appends a section like the one above, and this note can then be deleted.
