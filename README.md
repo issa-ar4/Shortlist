@@ -68,7 +68,18 @@ python bench/run_baselines.py --synthetic --record "Synthetic baselines"
 python bench/run_baselines.py --data data/raw/ml-32m --record "MovieLens 32M baselines"
 ```
 
-The learned models are not written yet.
+- `shortlist.retrieval`: the two-tower model, not trained yet. The item tower turns a movie's ID, genres, tags and release year into a 64-number vector. The user tower turns the user's last 50 liked movies into one vector with attention pooling, adds how many movies they've rated and liked and their average rating, and maps that into the same space. A score is the cosine similarity of the two vectors, so every movie's vector can be computed ahead of time and searched quickly. Both towers share one movie ID embedding. Tests check padding gets no attention, a user with no history still gets a vector, the order of the history matters, and every weight receives a gradient.
+
+```python
+from shortlist.retrieval import ItemInputs, TwoTower, UserInputs, Vocab
+
+vocab = Vocab.from_tables(features)
+model = TwoTower(vocab)
+users = UserInputs.from_table(features.users, vocab, history_len=50)
+scores = model(users, ItemInputs.from_table(features.items, vocab))  # [users, movies]
+```
+
+The training loop and the ranking model are not written yet.
 
 ## Running the tests
 
