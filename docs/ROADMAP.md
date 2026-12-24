@@ -13,7 +13,7 @@ Milestones from docs/SPEC.md split into 26 steps, each sized for one run. A run 
 - [x] Step 7 · M2 · ALS matrix factorization written from scratch
 - [x] Step 8 · M2 · Baseline evaluation runner; record numbers from a real run
 - [x] Step 9 · M3 · Two-tower model: item tower and user tower with attention pooling
-- [ ] Step 10 · M3 · Training loop with in-batch sampled softmax and logQ correction
+- [x] Step 10 · M3 · Training loop with in-batch sampled softmax and logQ correction
 - [ ] Step 11 · M3 · Training data pipeline and comparison against ALS on Recall@100
 - [ ] Step 12 · M4 · FAISS index export (IVF or HNSW), recall lost vs exact search
 - [ ] Step 13 · M4 · Retrieval latency benchmark

@@ -68,7 +68,7 @@ python bench/run_baselines.py --synthetic --record "Synthetic baselines"
 python bench/run_baselines.py --data data/raw/ml-32m --record "MovieLens 32M baselines"
 ```
 
-- `shortlist.retrieval`: the two-tower model, not trained yet. The item tower turns a movie's ID, genres, tags and release year into a 64-number vector. The user tower turns the user's last 50 liked movies into one vector with attention pooling, adds how many movies they've rated and liked and their average rating, and maps that into the same space. A score is the cosine similarity of the two vectors, so every movie's vector can be computed ahead of time and searched quickly. Both towers share one movie ID embedding. Tests check padding gets no attention, a user with no history still gets a vector, the order of the history matters, and every weight receives a gradient.
+- `shortlist.retrieval`: the two-tower model. The item tower turns a movie's ID, genres, tags and release year into a 64-number vector. The user tower turns the user's last 50 liked movies into one vector with attention pooling, adds how many movies they've rated and liked and their average rating, and maps that into the same space. A score is the cosine similarity of the two vectors, so every movie's vector can be computed ahead of time and searched quickly. Both towers share one movie ID embedding. Tests check padding gets no attention, a user with no history still gets a vector, the order of the history matters, and every weight receives a gradient.
 
 ```python
 from shortlist.retrieval import ItemInputs, TwoTower, UserInputs, Vocab
@@ -79,7 +79,15 @@ users = UserInputs.from_table(features.users, vocab, history_len=50)
 scores = model(users, ItemInputs.from_table(features.items, vocab))  # [users, movies]
 ```
 
-The training loop and the ranking model are not written yet.
+- `shortlist.retrieval.train`: the training loop. Each batch scores every user against every target movie in the batch, so the other users' targets serve as negatives at no extra cost. Because popular movies turn up as negatives far more often, every score is corrected by the log of how often that movie is a target (logQ correction), and a movie that is the target of two users in one batch isn't counted as a negative for either. Tests check the loss against a hand calculation, that the model learns planted taste groups, and that without the correction a movie 40% of users pick next is ranked below niche ones, while with it the model ranks it first.
+
+```python
+from shortlist.retrieval import TrainConfig, TrainingData, train
+
+result = train(model, TrainingData(users, targets, items), TrainConfig(epochs=5))
+```
+
+Building the training examples from MovieLens, the comparison with ALS and the ranking model are not written yet.
 
 ## Running the tests
 
