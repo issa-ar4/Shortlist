@@ -2,6 +2,7 @@
 
     python bench/run_baselines.py --data data/raw/ml-32m --record "MovieLens 32M baselines"
     python bench/run_baselines.py --synthetic --users 2000 --movies 1000 --record "Synthetic"
+    python bench/run_baselines.py --synthetic --models als,two_tower --record "Two-tower vs ALS"
 
 Without ``--record`` it only prints. With it, the same table is appended to
 ``bench/RESULTS.md`` with the date, machine and the exact command.
@@ -29,10 +30,16 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--users", type=int, default=2000, help="synthetic users")
     p.add_argument("--movies", type=int, default=1000, help="synthetic movies")
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--models", default=",".join(MODEL_NAMES))
+    p.add_argument("--models", default="popular,cooccurrence,als", help=f"any of {MODEL_NAMES}")
     p.add_argument("--als-factors", type=int, default=64)
     p.add_argument("--als-iterations", type=int, default=15)
     p.add_argument("--neighbors", type=int, default=100)
+    p.add_argument("--tt-dim", type=int, default=64, help="two-tower vector size")
+    p.add_argument("--tt-epochs", type=int, default=5)
+    p.add_argument("--tt-batch-size", type=int, default=512)
+    p.add_argument("--tt-lr", type=float, default=1e-3)
+    p.add_argument("--tt-max-per-user", type=int, default=200)
+    p.add_argument("--tt-max-examples", type=int, default=None)
     p.add_argument("--record", metavar="TITLE", help="append the results to bench/RESULTS.md")
     p.add_argument("--results", default=str(RESULTS), help=argparse.SUPPRESS)
     return p.parse_args(argv)
@@ -46,6 +53,12 @@ def main(argv: list[str] | None = None) -> str:
         als_factors=a.als_factors,
         als_iterations=a.als_iterations,
         neighbors=a.neighbors,
+        tt_dim=a.tt_dim,
+        tt_epochs=a.tt_epochs,
+        tt_batch_size=a.tt_batch_size,
+        tt_lr=a.tt_lr,
+        tt_max_per_user=a.tt_max_per_user,
+        tt_max_examples=a.tt_max_examples,
         models=tuple(m.strip() for m in a.models.split(",") if m.strip()),
     )
     title = a.record or "Baselines"

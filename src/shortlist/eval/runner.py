@@ -25,9 +25,12 @@ import polars as pl
 import torch
 
 from shortlist.baselines import ALS, ItemCooccurrence, MostPopular
-from shortlist.data.load import load_movielens
+from shortlist.data.load import MovieLens, load_movielens
 from shortlist.data.splits import SplitConfig, Splits, cutoffs_at_quantiles, split_by_time
 from shortlist.eval.harness import Report, evaluate
+from shortlist.retrieval.model import TowerConfig
+from shortlist.retrieval.pipeline import ExampleConfig, TwoTowerRecommender
+from shortlist.retrieval.train import TrainConfig
 
 
 @dataclass(frozen=True)
@@ -41,12 +44,39 @@ class RunConfig:
     als_iterations: int = 15
     neighbors: int = 100
     models: tuple[str, ...] = ("popular", "cooccurrence", "als")
+    # Two-tower settings; the model only runs when "two_tower" is in models.
+    tt_dim: int = 64
+    tt_epochs: int = 5
+    tt_batch_size: int = 512
+    tt_lr: float = 1e-3
+    tt_max_per_user: int | None = 200
+    tt_max_examples: int | None = None
 
 
-MODEL_NAMES = ("popular", "cooccurrence", "als")
+MODEL_NAMES = ("popular", "cooccurrence", "als", "two_tower")
 
 
-def build_model(name: str, config: RunConfig):
+def build_model(name: str, config: RunConfig, data: MovieLens | None = None, log=lambda _: None):
+    if name == "two_tower":
+        if data is None:
+            raise ValueError("the two-tower model needs the movies and tags tables")
+        return TwoTowerRecommender(
+            data.movies,
+            data.tags,
+            TowerConfig(dim=config.tt_dim, id_dim=config.tt_dim, seed=config.seed),
+            TrainConfig(
+                epochs=config.tt_epochs,
+                batch_size=config.tt_batch_size,
+                lr=config.tt_lr,
+                seed=config.seed,
+            ),
+            ExampleConfig(
+                max_per_user=config.tt_max_per_user,
+                max_examples=config.tt_max_examples,
+                seed=config.seed,
+            ),
+            log=log,
+        )
     if name == "popular":
         return MostPopular()
     if name == "cooccurrence":
@@ -86,10 +116,11 @@ def score_models(
     eval_on: pl.DataFrame,
     catalogue: Sequence[int],
     log: Callable[[str], None] = lambda _: None,
+    data: MovieLens | None = None,
 ) -> list[ModelResult]:
     results = []
     for name in config.models:
-        model = build_model(name, config)
+        model = build_model(name, config, data, log)
         _, fit_s = _timed(lambda m=model: m.fit(fit_on))
         report, eval_s = _timed(
             lambda m=model: evaluate(m, fit_on, eval_on, catalogue, ks=config.ks)
@@ -119,10 +150,10 @@ def run(
     catalogue = ml.movies["movieId"].to_list()
     result = RunResult(ml.summary(), splits.summary(), (val_start, test_start), config)
     log("validation (fitted on train):")
-    result.validation = score_models(config, splits.train, splits.val, catalogue, log)
+    result.validation = score_models(config, splits.train, splits.val, catalogue, log, ml)
     log("test (fitted on train + validation):")
     train_val = pl.concat([splits.train, splits.val])
-    result.test = score_models(config, train_val, splits.test, catalogue, log)
+    result.test = score_models(config, train_val, splits.test, catalogue, log, ml)
     return result
 
 
@@ -189,7 +220,14 @@ def markdown(result: RunResult, title: str, command: str, when: datetime | None 
         f"- Cutoffs: validation from {result.cutoffs[0]:%Y-%m-%d}, "
         f"test from {result.cutoffs[1]:%Y-%m-%d}",
         f"- Settings: seed {c.seed}, ALS {c.als_factors} factors x {c.als_iterations} "
-        f"iterations, co-occurrence {c.neighbors} neighbours",
+        f"iterations, co-occurrence {c.neighbors} neighbours"
+        + (
+            f", two-tower {c.tt_dim} dims x {c.tt_epochs} epochs, batch {c.tt_batch_size}, "
+            f"lr {c.tt_lr}, at most {c.tt_max_per_user} examples per user"
+            + (f" and {c.tt_max_examples} in all" if c.tt_max_examples else "")
+            if "two_tower" in c.models
+            else ""
+        ),
         "",
         "Test set, models refitted on train + validation:",
         "",

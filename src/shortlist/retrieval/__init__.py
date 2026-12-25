@@ -2,6 +2,7 @@
 
 from shortlist.retrieval.inputs import ItemInputs, UserInputs, Vocab
 from shortlist.retrieval.model import ItemTower, TowerConfig, TwoTower, UserTower
+from shortlist.retrieval.pipeline import ExampleConfig, TwoTowerRecommender, next_like_examples
 from shortlist.retrieval.train import (
     StreamingFrequency,
     TrainConfig,
@@ -11,6 +12,7 @@ from shortlist.retrieval.train import (
 )
 
 __all__ = [
+    "ExampleConfig",
     "ItemInputs",
     "ItemTower",
     "StreamingFrequency",
@@ -18,9 +20,11 @@ __all__ = [
     "TrainConfig",
     "TrainingData",
     "TwoTower",
+    "TwoTowerRecommender",
     "UserInputs",
     "UserTower",
     "Vocab",
     "in_batch_softmax_loss",
+    "next_like_examples",
     "train",
 ]

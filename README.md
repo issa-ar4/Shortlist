@@ -87,7 +87,15 @@ from shortlist.retrieval import TrainConfig, TrainingData, train
 result = train(model, TrainingData(users, targets, items), TrainConfig(epochs=5))
 ```
 
-Building the training examples from MovieLens, the comparison with ALS and the ranking model are not written yet.
+- `shortlist.retrieval.pipeline`: training data and the model as a recommender. Every like becomes one example: the user as they were just before it (their earlier likes, how many movies they had rated and liked, their average rating up to then) paired with the movie they liked next. Nothing in an example comes from after it, which a test checks against every user's likes in order. Each user keeps at most their 200 most recent examples, so heavy raters don't drown out everyone else. `TwoTowerRecommender` has the same `fit` and `recommend` as the baselines, so the same harness scores it, and it never recommends a movie the user already rated.
+
+```sh
+python bench/run_baselines.py --synthetic --models popular,cooccurrence,als,two_tower
+```
+
+On the synthetic data the two-tower model beats ALS on Recall@100, 0.359 against 0.302 on the test set and 0.330 against 0.255 on validation, and edges out co-occurrence (0.351). It gives up some long-tail share for that. The full tables are in [bench/RESULTS.md](bench/RESULTS.md). The MovieLens 32M comparison is the run that counts and still has to be done on a local machine (see that file); milestones 2 and 3 get ticked once those numbers are in.
+
+The ranking model is not written yet.
 
 ## Running the tests
 
