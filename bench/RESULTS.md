@@ -36,6 +36,7 @@ Not run yet. The build machine can't download from GroupLens, so this run has to
 python -m shortlist.data.download --out data/raw
 python bench/run_baselines.py --data data/raw/ml-32m --record "MovieLens 32M baselines"
 python bench/run_baselines.py --data data/raw/ml-32m --models als,two_tower --record "MovieLens 32M, two-tower vs ALS"
+python bench/run_ann.py --data data/raw/ml-32m --record "Approximate search, MovieLens 32M"
 ```
 
 The two-tower run keeps at most 200 examples per user by default; if memory runs short, add `--tt-max-examples 5000000`.
@@ -68,4 +69,23 @@ Validation set, models fitted on train:
 | cooccurrence | 0.0353 | 0.3355 | 0.0195 | 0.0871 | 0.0203 | 0.9910 | 0.8673 | 0.1 | 1.0 |
 | als | 0.0387 | 0.2550 | 0.0239 | 0.0733 | 0.0280 | 0.9820 | 0.5916 | 4.7 | 0.2 |
 | two_tower | 0.0313 | 0.3298 | 0.0190 | 0.0856 | 0.0224 | 0.9450 | 0.3785 | 5.2 | 0.2 |
+
+## Approximate search, synthetic data, 4,000 users and 20,000 movies
+
+- Date: 2026-12-26 01:41 UTC
+- Machine: os Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0
+- Command: `python bench/run_ann.py --synthetic --users 4000 --movies 20000 --record 'Approximate search, synthetic data, 4,000 users and 20,000 movies'`
+- Data: 4,000 users, 20,000 movies, 19,909 rated_movies, 139,471 ratings, 63,086 positives, 40 tags
+- Index: 20,000 movie vectors of 64 numbers; 2,784 test users as queries
+- Model: two-tower, 5 epochs, fitted on train + validation, seed 0
+
+| index | overlap@100 | overlap@500 | recall@100 | recall@500 | build (s) | size (MB) |
+|---|---|---|---|---|---|---|
+| flat (exact) | 1.0000 | 1.0000 | 0.0167 | 0.0899 | 0.00 | 4.88 |
+| hnsw m=32 ef_search=16 | 0.4999 | 0.3107 | 0.0188 | 0.0587 | 0.62 | 10.07 |
+| hnsw m=32 ef_search=64 | 0.8278 | 0.6284 | 0.0182 | 0.0888 | 0.64 | 10.07 |
+| hnsw m=32 ef_search=256 | 0.9870 | 0.9344 | 0.0174 | 0.0924 | 0.62 | 10.07 |
+| ivf nlist=auto nprobe=1 | 0.0700 | 0.0363 | 0.0074 | 0.0074 | 0.22 | 5.16 |
+| ivf nlist=auto nprobe=8 | 0.3589 | 0.2330 | 0.0211 | 0.0548 | 0.17 | 5.16 |
+| ivf nlist=auto nprobe=32 | 0.7278 | 0.5935 | 0.0187 | 0.0930 | 0.16 | 5.16 |
 

@@ -95,6 +95,14 @@ python bench/run_baselines.py --synthetic --models popular,cooccurrence,als,two_
 
 On the synthetic data the two-tower model beats ALS on Recall@100, 0.359 against 0.302 on the test set and 0.330 against 0.255 on validation, and edges out co-occurrence (0.351). It gives up some long-tail share for that. The full tables are in [bench/RESULTS.md](bench/RESULTS.md). The MovieLens 32M comparison is the run that counts and still has to be done on a local machine (see that file); milestones 2 and 3 get ticked once those numbers are in.
 
+- `shortlist.retrieval.ann`: the item vectors in a FAISS index, so retrieval doesn't have to score every movie. There are three kinds: exact (`flat`), HNSW graphs and IVF clusters, each with its search-effort setting. Indexes save to disk with their movie ids and settings, and `TwoTowerRecommender.build_index` makes `recommend` search one. `bench/run_ann.py` measures what each setting gives up: the share of exact search's top 100 and top 500 it still finds, Recall@100 and Recall@500 through the harness, build time and size.
+
+```sh
+python bench/run_ann.py --synthetic --users 4000 --movies 20000
+```
+
+On a 20,000-movie synthetic catalogue, HNSW with `ef_search=256` keeps 98.7% of the exact top 100 and 93.4% of the top 500. IVF needs to probe 32 cells to keep 73% of the top 100. Lower settings lose far more. The full table is in [bench/RESULTS.md](bench/RESULTS.md).
+
 The ranking model is not written yet.
 
 ## Running the tests

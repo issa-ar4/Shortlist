@@ -15,7 +15,7 @@ Milestones from docs/SPEC.md split into 26 steps, each sized for one run. A run 
 - [x] Step 9 · M3 · Two-tower model: item tower and user tower with attention pooling
 - [x] Step 10 · M3 · Training loop with in-batch sampled softmax and logQ correction
 - [x] Step 11 · M3 · Training data pipeline and comparison against ALS on Recall@100
-- [ ] Step 12 · M4 · FAISS index export (IVF or HNSW), recall lost vs exact search
+- [x] Step 12 · M4 · FAISS index export (IVF or HNSW), recall lost vs exact search
 - [ ] Step 13 · M4 · Retrieval latency benchmark
 - [ ] Step 14 · M5 · Ranking features per (user, candidate) pair
 - [ ] Step 15 · M5 · LightGBM LambdaRank baseline

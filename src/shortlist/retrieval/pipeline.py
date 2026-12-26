@@ -34,6 +34,7 @@ import torch
 from shortlist.baselines.popular import seen_by_user
 from shortlist.data.features import FeatureConfig, FeatureTables, build_features
 from shortlist.data.load import POSITIVE_THRESHOLD
+from shortlist.retrieval.ann import IndexConfig, ItemIndex
 from shortlist.retrieval.inputs import ItemInputs, UserInputs, Vocab
 from shortlist.retrieval.model import TowerConfig, TwoTower
 from shortlist.retrieval.train import TrainConfig, TrainingData, TrainResult, train
@@ -171,7 +172,14 @@ class TwoTowerRecommender:
         self.movie_ids = list(self.vocab.movie_ids)
         self.user_rows = {u: i for i, u in enumerate(self.tables.users["userId"].to_list())}
         self.seen = seen_by_user(ratings)
+        self.ann: ItemIndex | None = None
         return self
+
+    def build_index(self, config: IndexConfig) -> ItemIndex:
+        """Put the item vectors in a FAISS index; ``recommend`` then searches it
+        instead of scoring every movie."""
+        self.ann = ItemIndex.build(self.item_vecs, self.movie_ids, config)
+        return self.ann
 
     @torch.no_grad()
     def user_vectors(self, user_ids: Sequence[int]) -> torch.Tensor:
@@ -194,6 +202,9 @@ class TwoTowerRecommender:
         batch = 1024
         for b in range(0, len(user_ids), batch):
             chunk = list(user_ids[b : b + batch])
+            if self.ann is not None:
+                out |= self._recommend_ann(chunk, k)
+                continue
             scores = self.model.scores(self.user_vectors(chunk), self.item_vecs)
             # Take enough extra to skip past movies the user already rated.
             for row, user in enumerate(chunk):
@@ -201,4 +212,16 @@ class TwoTowerRecommender:
                 take = min(len(self.movie_ids), k + len(seen))
                 top = torch.topk(scores[row], take).indices.tolist()
                 out[user] = [self.movie_ids[j] for j in top if self.movie_ids[j] not in seen][:k]
+        return out
+
+    def _recommend_ann(self, users: list[int], k: int) -> dict[int, list[int]]:
+        # Ask for enough extra to skip the movies a user already rated. One
+        # search for the whole batch uses the batch's largest history.
+        assert self.ann is not None
+        extra = max((len(self.seen.get(u, ())) for u in users), default=0)
+        found = self.ann.search_ids(self.user_vectors(users), k + extra)
+        out = {}
+        for user, ids in zip(users, found, strict=True):
+            seen = self.seen.get(user, set())
+            out[user] = [m for m in ids if m not in seen][:k]
         return out
