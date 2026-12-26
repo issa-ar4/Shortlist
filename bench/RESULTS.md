@@ -28,20 +28,6 @@ Validation set, models fitted on train:
 | cooccurrence | 0.0353 | 0.3355 | 0.0195 | 0.0871 | 0.0203 | 0.9910 | 0.8673 | 0.1 | 0.8 |
 | als | 0.0387 | 0.2550 | 0.0239 | 0.0733 | 0.0280 | 0.9820 | 0.5916 | 4.5 | 0.2 |
 
-## MovieLens 32M baselines
-
-Not run yet. The build machine can't download from GroupLens, so this run has to happen on a local machine (about 1 GB of disk for the archive and a few GB of RAM):
-
-```sh
-python -m shortlist.data.download --out data/raw
-python bench/run_baselines.py --data data/raw/ml-32m --record "MovieLens 32M baselines"
-python bench/run_baselines.py --data data/raw/ml-32m --models als,two_tower --record "MovieLens 32M, two-tower vs ALS"
-python bench/run_ann.py --data data/raw/ml-32m --record "Approximate search, MovieLens 32M"
-```
-
-The two-tower run keeps at most 200 examples per user by default; if memory runs short, add `--tt-max-examples 5000000`.
-
-The second command appends a section like the one above, and this note can then be deleted.
 ## Two-tower vs the baselines, synthetic data, 2,000 users and 1,000 movies
 
 - Date: 2026-12-25 01:43 UTC
@@ -88,4 +74,73 @@ Validation set, models fitted on train:
 | ivf nlist=auto nprobe=1 | 0.0700 | 0.0363 | 0.0074 | 0.0074 | 0.22 | 5.16 |
 | ivf nlist=auto nprobe=8 | 0.3589 | 0.2330 | 0.0211 | 0.0548 | 0.17 | 5.16 |
 | ivf nlist=auto nprobe=32 | 0.7278 | 0.5935 | 0.0187 | 0.0930 | 0.16 | 5.16 |
+
+## MovieLens 32M baselines
+
+- Date: 2026-12-26 10:02 UTC
+- Machine: os macOS-26.5.2-arm64-arm-64bit; cpu arm, 8 threads; ram 24 GiB; python 3.12.1; torch 2.16.0; polars 2.2.0
+- Command: `python bench/run_baselines.py --data data/raw/ml-32m --record 'MovieLens 32M baselines'`
+- Data: 200,948 users, 87,585 movies, 84,432 rated_movies, 32,000,204 ratings, 15,938,231 positives, 2,000,051 tags
+- Splits: 24,318,768 train, 3,041,107 val, 3,051,686 test, 1,588,643 cold_start, 10,047 cold_users
+- Cutoffs: validation from 2018-10-03, test from 2020-11-05
+- Settings: seed 0, ALS 64 factors x 15 iterations, co-occurrence 100 neighbours
+
+Test set, models refitted on train + validation:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| popular | 0.0509 | 0.2439 | 0.2734 | 0.2472 | 0.4639 | 0.0146 | 0.0000 | 3.2 | 2.1 |
+| cooccurrence | 0.0589 | 0.2732 | 0.2923 | 0.2680 | 0.4950 | 0.1269 | 0.0071 | 1684.8 | 27.7 |
+| als | 0.0614 | 0.2821 | 0.2983 | 0.2752 | 0.5018 | 0.0482 | 0.0000 | 119.9 | 28.7 |
+
+Validation set, models fitted on train:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| popular | 0.0584 | 0.2522 | 0.3017 | 0.2614 | 0.4996 | 0.0137 | 0.0000 | 2.9 | 2.1 |
+| cooccurrence | 0.0638 | 0.2762 | 0.3151 | 0.2774 | 0.5225 | 0.1131 | 0.0070 | 1206.2 | 24.0 |
+| als | 0.0651 | 0.2799 | 0.3162 | 0.2798 | 0.5241 | 0.0458 | 0.0000 | 105.4 | 19.7 |
+
+## MovieLens 32M, two-tower vs ALS
+
+- Date: 2026-12-26 12:00 UTC
+- Machine: os macOS-26.5.2-arm64-arm-64bit; cpu arm, 8 threads; ram 24 GiB; python 3.12.1; torch 2.16.0; polars 2.2.0
+- Command: `python bench/run_baselines.py --data data/raw/ml-32m --models als,two_tower --record 'MovieLens 32M, two-tower vs ALS'`
+- Data: 200,948 users, 87,585 movies, 84,432 rated_movies, 32,000,204 ratings, 15,938,231 positives, 2,000,051 tags
+- Splits: 24,318,768 train, 3,041,107 val, 3,051,686 test, 1,588,643 cold_start, 10,047 cold_users
+- Cutoffs: validation from 2018-10-03, test from 2020-11-05
+- Settings: seed 0, ALS 64 factors x 15 iterations, co-occurrence 100 neighbours, two-tower 64 dims x 5 epochs, batch 512, lr 0.001, at most 200 examples per user
+
+Test set, models refitted on train + validation:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| als | 0.0614 | 0.2821 | 0.2983 | 0.2752 | 0.5018 | 0.0482 | 0.0000 | 123.3 | 28.2 |
+| two_tower | 0.0247 | 0.1328 | 0.0741 | 0.1036 | 0.1353 | 0.1197 | 0.0042 | 3497.2 | 8.3 |
+
+Validation set, models fitted on train:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| als | 0.0651 | 0.2799 | 0.3162 | 0.2798 | 0.5241 | 0.0458 | 0.0000 | 101.8 | 19.4 |
+| two_tower | 0.0162 | 0.1371 | 0.0547 | 0.1076 | 0.1061 | 0.1172 | 0.0096 | 3272.0 | 8.3 |
+
+## Approximate search, MovieLens 32M
+
+- Date: 2026-12-26 13:06 UTC
+- Machine: os macOS-26.5.2-arm64-arm-64bit; cpu arm, 8 threads; ram 24 GiB; python 3.12.1; torch 2.16.0; polars 2.2.0
+- Command: `python bench/run_ann.py --data data/raw/ml-32m --record 'Approximate search, MovieLens 32M'`
+- Data: 200,948 users, 87,585 movies, 84,432 rated_movies, 32,000,204 ratings, 15,938,231 positives, 2,000,051 tags
+- Index: 87,585 movie vectors of 64 numbers; 20,891 test users as queries
+- Model: two-tower, 5 epochs, fitted on train + validation, seed 0
+
+| index | overlap@100 | overlap@500 | recall@100 | recall@500 | build (s) | size (MB) |
+|---|---|---|---|---|---|---|
+| flat (exact) | 1.0000 | 1.0000 | 0.1328 | 0.4403 | 0.00 | 21.38 |
+| hnsw m=32 ef_search=16 | 0.5751 | 0.3262 | 0.0829 | 0.1069 | 2.28 | 44.12 |
+| hnsw m=32 ef_search=64 | 0.9189 | 0.6745 | 0.1304 | 0.3251 | 2.28 | 44.12 |
+| hnsw m=32 ef_search=256 | 0.9992 | 0.9339 | 0.1327 | 0.4375 | 2.28 | 44.12 |
+| ivf nlist=auto nprobe=1 | 0.1564 | 0.1007 | 0.0395 | 0.0395 | 0.61 | 22.35 |
+| ivf nlist=auto nprobe=8 | 0.8293 | 0.5885 | 0.1104 | 0.2475 | 0.61 | 22.35 |
+| ivf nlist=auto nprobe=32 | 0.9862 | 0.9436 | 0.1323 | 0.4402 | 0.61 | 22.35 |
 

@@ -25,6 +25,9 @@ system. Only the user's own liked movies add anything on top:
 
 So the cost of an iteration grows with the number of liked pairs, not with
 users times movies. Users are solved in batches as one batched linear solve.
+A batch is padded to its longest liked list, and on MovieLens 32M the most
+liked movies have tens of thousands of likes each, so batches are also capped
+by their padded size to keep memory bounded.
 """
 
 from __future__ import annotations
@@ -36,6 +39,10 @@ import torch
 
 from shortlist.baselines.popular import MostPopular, seen_by_user
 from shortlist.data.load import POSITIVE_THRESHOLD
+
+# Most padded entries (rows times the longest liked list) solved at once. Each
+# holds one vector, so 64 factors take about 1 GB.
+MAX_CELLS = 4_000_000
 
 
 class ALS:
@@ -102,8 +109,7 @@ class ALS:
         # Rows with similar numbers of liked items go together, so padding
         # wastes little.
         order = sorted(range(len(groups)), key=lambda r: len(groups[r]))
-        for start in range(0, len(order), self.batch):
-            rows = order[start : start + self.batch]
+        for rows in _batches(order, [len(g) for g in groups], self.batch, MAX_CELLS):
             longest = max(len(groups[r]) for r in rows)
             if longest == 0:
                 continue  # nothing liked: the best vector is zero
@@ -113,9 +119,11 @@ class ALS:
                 n = len(groups[r])
                 idx[b, :n] = groups[r]
                 mask[b, :n] = 1.0
-            y = fixed[idx]  # batch x longest x k
-            a = gram + self.alpha * torch.einsum("bnk,bnl,bn->bkl", y, y, mask)
-            rhs = (1.0 + self.alpha) * torch.einsum("bnk,bn->bk", y, mask)
+            # Zeroing the padding first keeps this a plain matrix product. A
+            # three-way einsum with the mask can build a k x k block per entry.
+            y = fixed[idx].mul_(mask.unsqueeze(-1))  # batch x longest x k
+            a = gram + self.alpha * (y.transpose(1, 2) @ y)
+            rhs = (1.0 + self.alpha) * y.sum(dim=1)
             out[rows] = torch.linalg.solve(a, rhs)
         return out
 
@@ -158,6 +166,19 @@ class ALS:
                 picked += self.popular.top(k - len(picked), seen | set(picked))
             out[user] = picked
         return out
+
+
+def _batches(order: list[int], sizes: list[int], batch: int, max_cells: int) -> list[list[int]]:
+    """Split ``order``, sorted by size, into runs of at most ``batch`` rows and
+    ``max_cells`` padded entries. A row too big for the cap goes alone."""
+    out: list[list[int]] = []
+    for r in order:
+        # Sizes only grow, so the newest row is always the longest.
+        if out and len(out[-1]) < batch and (len(out[-1]) + 1) * sizes[r] <= max_cells:
+            out[-1].append(r)
+        else:
+            out.append([r])
+    return out
 
 
 def _group(owners: torch.Tensor, others: torch.Tensor, n: int) -> list[torch.Tensor]:

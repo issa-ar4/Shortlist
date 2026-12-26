@@ -3,6 +3,7 @@ import torch
 from test_baselines import TRAIN, ratings, synthetic  # noqa: F401  (fixture)
 
 from shortlist.baselines import ALS, MostPopular
+from shortlist.baselines import als as als_module
 from shortlist.eval.harness import evaluate
 
 
@@ -52,6 +53,20 @@ def test_loss_never_goes_up():
 def test_batch_size_does_not_change_the_result():
     a = ALS(factors=4, iterations=4, batch=1).fit(TRAIN)
     b = ALS(factors=4, iterations=4, batch=1000).fit(TRAIN)
+    torch.testing.assert_close(a.user_factors, b.user_factors, atol=1e-5, rtol=1e-4)
+    torch.testing.assert_close(a.item_factors, b.item_factors, atol=1e-5, rtol=1e-4)
+
+
+def test_batches_respect_both_caps():
+    sizes = [0, 1, 2, 2, 5, 40]
+    got = als_module._batches(list(range(6)), sizes, batch=3, max_cells=10)
+    assert got == [[0, 1, 2], [3, 4], [5]]  # row cap, size cap, too big for any batch
+
+
+def test_capping_the_padded_size_does_not_change_the_result(monkeypatch):
+    a = ALS(factors=4, iterations=4).fit(TRAIN)
+    monkeypatch.setattr(als_module, "MAX_CELLS", 3)
+    b = ALS(factors=4, iterations=4).fit(TRAIN)
     torch.testing.assert_close(a.user_factors, b.user_factors, atol=1e-5, rtol=1e-4)
     torch.testing.assert_close(a.item_factors, b.item_factors, atol=1e-5, rtol=1e-4)
 

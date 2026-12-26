@@ -2,6 +2,21 @@
 
 A two-stage movie recommender on MovieLens 32M, built the way large platforms build theirs: a two-tower retrieval model narrows tens of thousands of movies to a few hundred candidates, then a ranking model picks the top 10. The splits, evaluation, baselines, models and serving are written from scratch. The full spec is in [docs/SPEC.md](docs/SPEC.md); the step-by-step plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Results on MovieLens 32M
+
+Test set: 20,891 users' likes from 2020-11-05 on, with every model fitted on everything before that date.
+
+| model | Recall@10 | Recall@100 | NDCG@10 | fit (s) |
+|---|---|---|---|---|
+| most popular | 0.0509 | 0.2439 | 0.2734 | 3.2 |
+| co-occurrence | 0.0589 | 0.2732 | 0.2923 | 1684.8 |
+| ALS | 0.0614 | 0.2821 | 0.2983 | 119.9 |
+| two-tower | 0.0247 | 0.1328 | 0.0741 | 3497.2 |
+
+ALS is the best model so far. **The two-tower model loses to all three baselines, including the most-popular list.** The main reason is new users: most of the scored test users have no likes before the cutoff. The baselines give them the popular list, while the two-tower model is never trained on an empty history and ranks movies badly for them. [docs/design.md](docs/design.md) has the details.
+
+These come from a local run on an Apple Silicon Mac with 24 GB of RAM. The full tables, with validation scores, machine and exact commands, are in [bench/RESULTS.md](bench/RESULTS.md). Every number below marked synthetic comes from small generated datasets, which check that the pipeline works and don't predict these results.
+
 ## What works today
 
 - `shortlist.data.download`: downloads MovieLens 32M, checks its MD5 against the `.md5` file GroupLens publishes next to it (or a hash you pass with `--md5`), and unzips it safely. A rerun with a good archive on disk skips the download.
@@ -50,7 +65,7 @@ print(report.table())
 
 A model is any object with `recommend(user_ids, k)` that returns a ranked list of movie IDs per user.
 
-- `shortlist.baselines`: the two simple recommenders every learned model has to beat. `MostPopular` recommends the movies the most training users liked. `ItemCooccurrence` recommends movies that the same people liked alongside the user's recent favourites, using cosine similarity over users, and falls back to popularity for anyone without history. Both skip movies the user already rated. On the synthetic data, co-occurrence gets about four times the Recall@10 of most popular.
+- `shortlist.baselines`: the two simple recommenders every learned model has to beat. `MostPopular` recommends the movies the most training users liked. `ItemCooccurrence` recommends movies that the same people liked alongside the user's recent favourites, using cosine similarity over users, and falls back to popularity for anyone without history. Both skip movies the user already rated. On the synthetic data, co-occurrence gets about four times the Recall@10 of most popular; on MovieLens 32M the gap is much smaller, 0.0589 against 0.0509.
 
 ```python
 from shortlist.baselines import ItemCooccurrence
@@ -59,9 +74,9 @@ model = ItemCooccurrence().fit(splits.train)
 print(evaluate(model, splits.train, splits.test, catalogue=movie_ids).table())
 ```
 
-- `shortlist.baselines.ALS`: matrix factorization for implicit feedback, written from scratch with alternating least squares (Hu, Koren and Volinsky, 2008). Every user and movie gets a learned vector, and a user's score for a movie is their dot product. Each pass solves all users in batches, then all movies, and tests check those solves against the textbook formula, check the training loss never rises, and check it finds two planted taste groups. On the synthetic data it scores about the same Recall@10 as co-occurrence and four times most popular.
+- `shortlist.baselines.ALS`: matrix factorization for implicit feedback, written from scratch with alternating least squares (Hu, Koren and Volinsky, 2008). Every user and movie gets a learned vector, and a user's score for a movie is their dot product. Each pass solves all users in batches, then all movies, and tests check those solves against the textbook formula, check the training loss never rises, and check it finds two planted taste groups. On the synthetic data it scores about the same Recall@10 as co-occurrence and over three times most popular. On MovieLens 32M it is the best model so far, with a Recall@10 of 0.0614 and a Recall@100 of 0.2821.
 
-- `bench/run_baselines.py`: fits every baseline on the same time split and scores it with the harness, twice: fitted on train and scored on validation, then refitted on train plus validation and scored on test. With `--record` it appends the table to [bench/RESULTS.md](bench/RESULTS.md) with the date, machine and exact command. The synthetic numbers there come from a real run; the MovieLens 32M numbers need a local run, because the build machine can't reach GroupLens.
+- `bench/run_baselines.py`: fits every baseline on the same time split and scores it with the harness, twice: fitted on train and scored on validation, then refitted on train plus validation and scored on test. With `--record` it appends the table to [bench/RESULTS.md](bench/RESULTS.md) with the date, machine and exact command. The file has both synthetic and MovieLens 32M runs, each labelled. The MovieLens ones have to be run locally, because the build machine can't reach GroupLens.
 
 ```sh
 python bench/run_baselines.py --synthetic --record "Synthetic baselines"
@@ -91,17 +106,21 @@ result = train(model, TrainingData(users, targets, items), TrainConfig(epochs=5)
 
 ```sh
 python bench/run_baselines.py --synthetic --models popular,cooccurrence,als,two_tower
+python bench/run_baselines.py --data data/raw/ml-32m --models als,two_tower --record "MovieLens 32M, two-tower vs ALS"
 ```
 
-On the synthetic data the two-tower model beats ALS on Recall@100, 0.359 against 0.302 on the test set and 0.330 against 0.255 on validation, and edges out co-occurrence (0.351). It gives up some long-tail share for that. The full tables are in [bench/RESULTS.md](bench/RESULTS.md). The MovieLens 32M comparison is the run that counts and still has to be done on a local machine (see that file); milestones 2 and 3 get ticked once those numbers are in.
+The MovieLens run took about two hours and peaked near 19 GB of memory; `--tt-max-examples 5000000` trains on fewer examples if that is too much.
+
+On the synthetic data the two-tower model beats ALS on Recall@100, 0.359 against 0.302 on the test set and 0.330 against 0.255 on validation, and edges out co-occurrence (0.351). It gives up some long-tail share for that. None of that carried over to MovieLens 32M, the comparison that counts: there it scores 0.1328 on Recall@100 against 0.2821 for ALS on the test set, and 0.1371 against 0.2799 on validation.
 
 - `shortlist.retrieval.ann`: the item vectors in a FAISS index, so retrieval doesn't have to score every movie. There are three kinds: exact (`flat`), HNSW graphs and IVF clusters, each with its search-effort setting. Indexes save to disk with their movie ids and settings, and `TwoTowerRecommender.build_index` makes `recommend` search one. `bench/run_ann.py` measures what each setting gives up: the share of exact search's top 100 and top 500 it still finds, Recall@100 and Recall@500 through the harness, build time and size.
 
 ```sh
 python bench/run_ann.py --synthetic --users 4000 --movies 20000
+python bench/run_ann.py --data data/raw/ml-32m --record "Approximate search, MovieLens 32M"
 ```
 
-On a 20,000-movie synthetic catalogue, HNSW with `ef_search=256` keeps 98.7% of the exact top 100 and 93.4% of the top 500. IVF needs to probe 32 cells to keep 73% of the top 100. Lower settings lose far more. The full table is in [bench/RESULTS.md](bench/RESULTS.md).
+On the 87,585 MovieLens movies, HNSW with `ef_search=256` keeps 0.9992 of the exact top 100 and 0.9339 of the top 500. IVF with 32 cells probed keeps 0.9862 and 0.9436 in about half the space (22.35 MB against 44.12 MB). Either way Recall@100 and Recall@500 end up within 0.003 of exact search (0.1328 and 0.4403), so the index isn't what holds the two-tower model back. Lower settings lose far more. IVF did much worse on a 20,000-movie synthetic catalogue, where the same setting keeps only 73% of the top 100 and HNSW keeps 98.7%. The full table is in [bench/RESULTS.md](bench/RESULTS.md).
 
 The ranking model is not written yet.
 
@@ -116,11 +135,18 @@ ruff check . && ruff format --check .
 pytest -q
 ```
 
+On a Mac, `torch` and `faiss-cpu` each ship their own copy of the OpenMP library, and loading both crashes Python with "OMP: Error #15". Don't set `KMP_DUPLICATE_LIB_OK`, which can give wrong results. Point faiss at torch's copy instead, and again after any reinstall of faiss:
+
+```sh
+(cd "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" &&
+  ln -sf ../../torch/lib/libomp.dylib faiss/.dylibs/libomp.dylib)
+```
+
 ## Progress
 
 - [x] 1. Foundations: CI, data download, time-based splits, evaluation harness, leak tests
-- [ ] 2. Baselines: most popular, co-occurrence, ALS
-- [ ] 3. Two-tower retrieval with logQ correction
+- [x] 2. Baselines: most popular, co-occurrence, ALS
+- [x] 3. Two-tower retrieval with logQ correction
 - [ ] 4. Approximate search with FAISS
 - [ ] 5. Ranking: LightGBM LambdaRank and DCN-v2
 - [ ] 6. Cold start and diversity

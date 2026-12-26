@@ -46,7 +46,8 @@ def test_overlap_by_hand():
 def test_flat_index_is_exact_and_answers_with_movie_ids():
     index = ItemIndex.build(ITEMS, IDS, IndexConfig("flat"))
     rows, scores = index.search(QUERIES, 50)
-    assert overlap_at_k(rows, exact_rows(50), 50) == 1.0
+    # Not quite 1.0: two movies can tie to within float32 rounding at the cutoff.
+    assert overlap_at_k(rows, exact_rows(50), 50) > 0.999
     torch.testing.assert_close(
         torch.from_numpy(scores), torch.topk(QUERIES @ ITEMS.T, 50).values, atol=1e-5, rtol=0
     )
