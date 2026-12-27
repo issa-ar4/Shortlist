@@ -137,3 +137,36 @@ def test_bench_script_runs(tmp_path):
     out = module.main([*args, "--record", "Smoke", "--results", str(results)])
     assert "| flat (exact) | 1.0000 | 1.0000 |" in out
     assert "## Smoke" in results.read_text()
+
+
+def load_bench(name: str):
+    path = Path(__file__).parents[1] / "bench" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_latency_bench_runs_on_generated_and_saved_vectors(tmp_path):
+    latency = load_bench("run_latency")
+    results = tmp_path / "RESULTS.md"
+    results.write_text("# Results\n")
+    out = latency.main(
+        ["--items", "3000", "--queries", "40", "--record", "Smoke", "--results", str(results)]
+    )
+    assert "| exact, torch matmul + topk |" in out and "| hnsw ef_search=256 |" in out
+    assert "User tower, one user" in out and "## Smoke" in results.read_text()
+    # Vectors saved by run_ann.py work too.
+    vecs = tmp_path / "v.npz"
+    np.savez(vecs, items=ITEMS.numpy(), users=QUERIES.numpy())
+    out = latency.main(["--vectors", str(vecs), "--queries", "50", "--k", "20"])
+    assert "4,000 item vectors" in out and "50 queries" in out
+
+
+def test_run_ann_saves_vectors(tmp_path):
+    ann = load_bench("run_ann")
+    path = tmp_path / "vectors.npz"
+    args = ["--synthetic", "--users", "120", "--movies", "600", "--tt-epochs", "1"]
+    ann.main([*args, "--save-vectors", str(path)])
+    data = np.load(path)
+    assert data["items"].shape[0] == 600 and data["users"].shape[1] == data["items"].shape[1]

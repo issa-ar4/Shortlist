@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import faiss
+import numpy as np
 import polars as pl
 
 from shortlist.data.load import load_movielens
@@ -61,6 +62,11 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--tt-epochs", type=int, default=5)
     p.add_argument("--tt-max-examples", type=int, default=None)
     p.add_argument("--record", metavar="TITLE", help="append the results to bench/RESULTS.md")
+    p.add_argument(
+        "--save-vectors",
+        metavar="PATH",
+        help="also save the item and test-user vectors (.npz) for bench/run_latency.py",
+    )
     p.add_argument("--results", default=str(RESULTS), help=argparse.SUPPRESS)
     return p.parse_args(argv)
 
@@ -69,7 +75,9 @@ def size_mb(index: ItemIndex) -> float:
     return len(faiss.serialize_index(index.index)) / 2**20
 
 
-def run(data_dir: str | Path, config: RunConfig, log=print) -> dict:
+def run(
+    data_dir: str | Path, config: RunConfig, log=print, save_vectors: str | None = None
+) -> dict:
     ml = load_movielens(data_dir)
     val_start, test_start = cutoffs_at_quantiles(
         ml.ratings, config.val_quantile, config.test_quantile
@@ -90,6 +98,9 @@ def run(data_dir: str | Path, config: RunConfig, log=print) -> dict:
     log(f"trained in {time.perf_counter() - start:.1f}s")
     users = sorted(ground_truth(splits.test))
     queries = model.user_vectors(users)
+    if save_vectors:
+        np.savez(save_vectors, items=model.item_vecs.numpy(), users=queries.numpy())
+        log(f"saved vectors to {save_vectors}")
     exact = ItemIndex.build(model.item_vecs, model.movie_ids, IndexConfig("flat"))
     exact_rows = {k: exact.search(queries, k)[0] for k in (100, 500)}
     rows = []
@@ -157,7 +168,8 @@ def main(argv: list[str] | None = None) -> str:
         if a.synthetic:
             data = tmp
             write_synthetic(tmp, SyntheticSpec(users=a.users, movies=a.movies, seed=a.seed))
-        section = markdown(run(data, config), a.record or "Approximate search", command, config)
+        result = run(data, config, save_vectors=a.save_vectors)
+        section = markdown(result, a.record or "Approximate search", command, config)
     print(section)
     if a.record:
         append_results(a.results, section)

@@ -144,3 +144,49 @@ Validation set, models fitted on train:
 | ivf nlist=auto nprobe=8 | 0.8293 | 0.5885 | 0.1104 | 0.2475 | 0.61 | 22.35 |
 | ivf nlist=auto nprobe=32 | 0.9862 | 0.9436 | 0.1323 | 0.4402 | 0.61 | 22.35 |
 
+## Retrieval latency, 87,585 generated item vectors (MovieLens size)
+
+- Date: 2026-12-27 01:46 UTC
+- Machine: os Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0; faiss 1.16.1
+- Command: `python bench/run_latency.py --record 'Retrieval latency, 87,585 generated item vectors (MovieLens size)'`
+- Data: 87,585 item vectors of 64 numbers, 2,000 queries, top 100; generated: unit vectors in tight clusters around 256 centres, queries near items
+- Threads: 1 for search, all cores for building. Single-query times cover the search alone; batched searches 256 queries per call
+- User tower, one user with a 50-movie history: p50 0.270 ms, p99 1.051 ms
+
+| method | p50 (ms) | p95 (ms) | p99 (ms) | batched (queries/s) | overlap@100 | build (s) |
+|---|---|---|---|---|---|---|
+| exact, torch matmul + topk | 1.576 | 2.000 | 2.600 | 1496 | 1.0000 | 0.00 |
+| exact, faiss flat | 1.189 | 1.762 | 2.411 | 863 | 1.0000 | 0.02 |
+| hnsw ef_search=64 | 0.231 | 0.410 | 1.291 | 3994 | 0.9517 | 13.09 |
+| hnsw ef_search=256 | 1.033 | 1.351 | 1.888 | 1430 | 0.9907 | 13.48 |
+| ivf nprobe=8 | 0.068 | 0.117 | 0.202 | 16558 | 0.8876 | 4.99 |
+| ivf nprobe=32 | 0.141 | 0.219 | 0.344 | 8531 | 0.9505 | 3.81 |
+
+## Retrieval latency, 1,000,000 generated item vectors
+
+- Date: 2026-12-27 01:59 UTC
+- Machine: os Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0; faiss 1.16.1
+- Command: `python bench/run_latency.py --items 1000000 --queries 1000 --record 'Retrieval latency, 1,000,000 generated item vectors'`
+- Data: 1,000,000 item vectors of 64 numbers, 1,000 queries, top 100; generated: unit vectors in tight clusters around 256 centres, queries near items
+- Threads: 1 for search, all cores for building. Single-query times cover the search alone; batched searches 256 queries per call
+- User tower, one user with a 50-movie history: p50 0.278 ms, p99 1.564 ms
+
+| method | p50 (ms) | p95 (ms) | p99 (ms) | batched (queries/s) | overlap@100 | build (s) |
+|---|---|---|---|---|---|---|
+| exact, torch matmul + topk | 41.289 | 44.637 | 54.029 | 98 | 1.0000 | 0.00 |
+| exact, faiss flat | 34.074 | 45.969 | 54.245 | 28 | 1.0000 | 0.23 |
+| hnsw ef_search=64 | 0.481 | 0.736 | 0.952 | 2142 | 0.9218 | 195.47 |
+| hnsw ef_search=256 | 0.762 | 1.020 | 1.210 | 1344 | 0.9759 | 198.34 |
+| ivf nprobe=8 | 0.171 | 0.262 | 0.382 | 6541 | 0.7223 | 131.42 |
+| ivf nprobe=32 | 0.449 | 0.696 | 1.379 | 2222 | 0.9787 | 92.81 |
+
+## Retrieval latency, MovieLens 32M vectors
+
+Not run yet. It needs the trained model's vectors, so it runs on a local machine after the two-tower model is trained:
+
+```sh
+python bench/run_ann.py --data data/raw/ml-32m --save-vectors data/ml32m-vectors.npz
+python bench/run_latency.py --vectors data/ml32m-vectors.npz --record "Retrieval latency, MovieLens 32M vectors"
+```
+
+The first command records nothing unless given `--record`; it only has to write the vectors. This note can be deleted once the section is recorded.

@@ -122,6 +122,15 @@ python bench/run_ann.py --data data/raw/ml-32m --record "Approximate search, Mov
 
 On the 87,585 MovieLens movies, HNSW with `ef_search=256` keeps 0.9992 of the exact top 100 and 0.9339 of the top 500. IVF with 32 cells probed keeps 0.9862 and 0.9436 in about half the space (22.35 MB against 44.12 MB). Either way Recall@100 and Recall@500 end up within 0.003 of exact search (0.1328 and 0.4403), so the index isn't what holds the two-tower model back. Lower settings lose far more. IVF did much worse on a 20,000-movie synthetic catalogue, where the same setting keeps only 73% of the top 100 and HNSW keeps 98.7%. The full table is in [bench/RESULTS.md](bench/RESULTS.md).
 
+- `bench/run_latency.py`: how long retrieval takes. It times the user tower on one user, then each search method one query at a time (p50, p95, p99) and in batches of 256, and puts overlap@100 next to every speed so a fast method can't hide what it loses. Indexes are built on every core and searched on one thread, the single-request case.
+
+```sh
+python bench/run_latency.py                       # 87,585 generated vectors, MovieLens's catalogue size
+python bench/run_latency.py --items 1000000 --queries 1000
+```
+
+Exact search is fine at MovieLens's size, about 1.6 ms per query, but at a million items it takes 41 ms. HNSW with `ef_search=256` answers in 0.76 ms there and keeps 97.6% of the exact top 100, and IVF with 32 cells probed answers in 0.45 ms and keeps 97.9%. Encoding the user takes another 0.27 ms. These use generated vectors, clustered so that approximate search behaves about as it does on the MovieLens vectors. `bench/run_ann.py --save-vectors` writes the real ones from a trained model, and `run_latency.py --vectors` times those. The commands for the MovieLens run are in [bench/RESULTS.md](bench/RESULTS.md).
+
 The ranking model is not written yet.
 
 ## Running the tests
@@ -147,7 +156,7 @@ On a Mac, `torch` and `faiss-cpu` each ship their own copy of the OpenMP library
 - [x] 1. Foundations: CI, data download, time-based splits, evaluation harness, leak tests
 - [x] 2. Baselines: most popular, co-occurrence, ALS
 - [x] 3. Two-tower retrieval with logQ correction
-- [ ] 4. Approximate search with FAISS
+- [x] 4. Approximate search with FAISS
 - [ ] 5. Ranking: LightGBM LambdaRank and DCN-v2
 - [ ] 6. Cold start and diversity
 - [ ] 7. Serving: API, demo page, load test
