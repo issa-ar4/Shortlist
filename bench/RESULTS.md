@@ -213,3 +213,76 @@ The first command records nothing unless given `--record`; it only has to write 
 
 Best on validation Recall@100: two-tower, + item bias. To refit it on all the examples and score it on test: `python bench/run_baselines.py --synthetic --users 6000 --movies 1500 --late-users 0.3 --models popular,als,two_tower --tt-min-history 0 --tt-item-bias`
 
+## Two-tower settings, MovieLens 32M validation
+
+- Date: 2026-12-27 12:19 UTC
+- Machine: os macOS-26.5.2-arm64-arm-64bit; cpu arm, 8 threads; ram 24 GiB; python 3.12.1; torch 2.16.0; polars 2.2.0
+- Command: `python bench/tune_two_tower.py --data data/raw/ml-32m --record 'Two-tower settings, MovieLens 32M validation'`
+- Data: 200,948 users, 87,585 movies, 84,432 rated_movies, 32,000,204 ratings, 15,938,231 positives, 2,000,051 tags
+- Splits: 24,318,768 train, 3,041,107 val, 3,051,686 test, 1,588,643 cold_start, 10,047 cold_users
+- Cutoffs: validation from 2018-10-03, test from 2020-11-05
+- Fitted on train, scored on validation only. Two-tower: 5 epochs, 2,000,000 sampled examples, 64 dims, lr 0.001
+- Validation users: 21,595, of whom 15,377 are new (no likes before the cutoff)
+
+| model | recall@10 | recall@100 | ndcg@10 | new: recall@100 | returning: recall@100 | fit (s) |
+|---|---|---|---|---|---|---|
+| popular | 0.0584 | 0.2522 | 0.3017 | 0.3014 | 0.1305 | 2.9 |
+| als | 0.0651 | 0.2799 | 0.3162 | 0.3014 | 0.2269 | 99.1 |
+| two-tower, old | 0.0136 | 0.0764 | 0.0415 | 0.0206 | 0.2144 | 650.3 |
+| two-tower, first likes | 0.0526 | 0.2077 | 0.2538 | 0.2055 | 0.2133 | 734.4 |
+| two-tower, + item bias | 0.0559 | 0.2180 | 0.2654 | 0.2190 | 0.2157 | 741.8 |
+| two-tower, + horizon 10 | 0.0599 | 0.2551 | 0.2985 | 0.2647 | 0.2316 | 727.7 |
+| two-tower, + batch 2048 | 0.0550 | 0.2307 | 0.2863 | 0.2340 | 0.2227 | 512.4 |
+
+Best on validation Recall@100: two-tower, + horizon 10. To refit it on all the examples and score it on test: `python bench/run_baselines.py --data data/raw/ml-32m --models popular,als,two_tower --tt-min-history 0 --tt-item-bias --tt-horizon 10`
+
+## MovieLens 32M, two-tower after the fix
+
+- Date: 2026-12-27 14:34 UTC
+- Machine: os macOS-26.5.2-arm64-arm-64bit; cpu arm, 8 threads; ram 24 GiB; python 3.12.1; torch 2.16.0; polars 2.2.0
+- Command: `python bench/run_baselines.py --data data/raw/ml-32m --models popular,als,two_tower --tt-min-history 0 --tt-item-bias --tt-horizon 10 --record 'MovieLens 32M, two-tower after the fix'`
+- Data: 200,948 users, 87,585 movies, 84,432 rated_movies, 32,000,204 ratings, 15,938,231 positives, 2,000,051 tags
+- Splits: 24,318,768 train, 3,041,107 val, 3,051,686 test, 1,588,643 cold_start, 10,047 cold_users
+- Cutoffs: validation from 2018-10-03, test from 2020-11-05
+- Settings: seed 0, ALS 64 factors x 15 iterations, co-occurrence 100 neighbours, two-tower 64 dims x 5 epochs, batch 512, lr 0.001, at most 200 examples per user, first likes kept, targets from the next 10 likes, item bias on
+
+Test set, models refitted on train + validation:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| popular | 0.0509 | 0.2439 | 0.2734 | 0.2472 | 0.4639 | 0.0146 | 0.0000 | 2.5 | 2.4 |
+| als | 0.0614 | 0.2821 | 0.2983 | 0.2752 | 0.5018 | 0.0482 | 0.0000 | 153.5 | 33.4 |
+| two_tower | 0.0575 | 0.2423 | 0.2822 | 0.2399 | 0.4976 | 0.1917 | 0.0150 | 4116.3 | 10.1 |
+
+Validation set, models fitted on train:
+
+| model | recall@10 | recall@100 | ndcg@10 | ndcg@100 | mrr@10 | coverage@100 | long_tail_share@10 | fit (s) | eval (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| popular | 0.0584 | 0.2522 | 0.3017 | 0.2614 | 0.4996 | 0.0137 | 0.0000 | 2.9 | 3.0 |
+| als | 0.0651 | 0.2799 | 0.3162 | 0.2798 | 0.5241 | 0.0458 | 0.0000 | 115.3 | 20.8 |
+| two_tower | 0.0554 | 0.2402 | 0.2870 | 0.2445 | 0.5329 | 0.1594 | 0.0178 | 3625.3 | 10.1 |
+
+By user group: new users liked nothing in the data the model was fitted on, returning users liked at least one movie.
+
+Test:
+
+| model | users | recall@10 | recall@100 | ndcg@10 | ndcg@100 |
+|---|---|---|---|---|---|
+| popular, returning | 7,355 | 0.0286 | 0.1433 | 0.0947 | 0.1041 |
+| popular, new | 13,536 | 0.0629 | 0.2986 | 0.3705 | 0.3249 |
+| als, returning | 7,355 | 0.0586 | 0.2516 | 0.1654 | 0.1836 |
+| als, new | 13,536 | 0.0629 | 0.2986 | 0.3705 | 0.3249 |
+| two_tower, returning | 7,355 | 0.0554 | 0.2473 | 0.1393 | 0.1705 |
+| two_tower, new | 13,536 | 0.0587 | 0.2397 | 0.3599 | 0.2777 |
+
+Validation:
+
+| model | users | recall@10 | recall@100 | ndcg@10 | ndcg@100 |
+|---|---|---|---|---|---|
+| popular, returning | 6,218 | 0.0281 | 0.1305 | 0.0814 | 0.0939 |
+| popular, new | 15,377 | 0.0707 | 0.3014 | 0.3908 | 0.3291 |
+| als, returning | 6,218 | 0.0513 | 0.2269 | 0.1318 | 0.1580 |
+| als, new | 15,377 | 0.0707 | 0.3014 | 0.3908 | 0.3291 |
+| two_tower, returning | 6,218 | 0.0549 | 0.2395 | 0.1361 | 0.1641 |
+| two_tower, new | 15,377 | 0.0556 | 0.2405 | 0.3481 | 0.2771 |
+
