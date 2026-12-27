@@ -126,6 +126,20 @@ def test_recommender_through_an_index(ml):
     assert same > 0.95
 
 
+def test_recommender_with_item_bias_through_an_index(ml):
+    rec = TwoTowerRecommender(
+        ml.movies,
+        ml.tags,
+        TowerConfig(dim=16, id_dim=16, feature_dim=4, hidden=32, history_len=10, item_bias=True),
+        TrainConfig(epochs=2, batch_size=128),
+    ).fit(ml.ratings)
+    assert rec.item_bias.abs().sum() > 0  # training moved the biases
+    users = sorted(set(ml.ratings["userId"].to_list()))[:30] + [999_999]
+    exact = rec.recommend(users, 20)
+    rec.build_index(IndexConfig("flat"))
+    assert rec.recommend(users, 20) == exact
+
+
 def test_bench_script_runs(tmp_path):
     path = Path(__file__).parents[1] / "bench" / "run_ann.py"
     spec = importlib.util.spec_from_file_location("run_ann", path)

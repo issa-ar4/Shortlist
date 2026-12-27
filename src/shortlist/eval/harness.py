@@ -9,7 +9,7 @@ numbers never use the period being evaluated.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -44,12 +44,32 @@ def item_popularity(train: pl.DataFrame, threshold: float = POSITIVE_THRESHOLD) 
     return {row["movieId"]: row["n"] / users for row in counts.iter_rows(named=True)}
 
 
+def users_with_likes(ratings: pl.DataFrame, threshold: float = POSITIVE_THRESHOLD) -> set[int]:
+    """Users with at least one positive rating in ``ratings``."""
+    return set(ratings.filter(pl.col("rating") >= threshold)["userId"].unique().to_list())
+
+
+def history_groups(
+    fit_on: pl.DataFrame, threshold: float = POSITIVE_THRESHOLD
+) -> dict[str, Callable[[int], bool]]:
+    """Split evaluated users by whether they liked anything in the data the model saw.
+
+    "new" users have no likes before the cutoff (most never rated anything
+    before it); "returning" users have at least one. The two groups ask very
+    different things of a model, so their scores are worth seeing apart.
+    """
+    liked = users_with_likes(fit_on, threshold)
+    return {"returning": liked.__contains__, "new": lambda u: u not in liked}
+
+
 @dataclass
 class Report:
     users: int
     ks: tuple[int, ...]
     # metric name -> {k: value}
     metrics: dict[str, dict[int, float]] = field(default_factory=dict)
+    # group name -> the same metrics over only that group's users
+    groups: dict[str, Report] = field(default_factory=dict)
 
     def get(self, name: str, k: int) -> float:
         return self.metrics[name][k]
@@ -79,11 +99,14 @@ def evaluate(
     catalogue: Sequence[int],
     ks: Sequence[int] = (10, 100),
     threshold: float = POSITIVE_THRESHOLD,
+    groups: Mapping[str, Callable[[int], bool]] | None = None,
 ) -> Report:
     """Score ``model`` on the users who have positives in ``eval_ratings``.
 
     ``catalogue`` is every movie the model could recommend; coverage is
-    measured against it.
+    measured against it. ``groups`` maps a name to a test for user ids; each
+    group's users are also scored on their own, from the same recommendations,
+    into ``Report.groups``.
     """
     ks = tuple(sorted(set(ks)))
     if not ks or ks[0] <= 0:
@@ -105,10 +128,28 @@ def evaluate(
 
     popularity = item_popularity(train, threshold)
     head = metrics.popular_head(popularity) if popularity else set()
+    report = _report(users, lists, truth, ks, catalogue, popularity, head)
+    for name, member in (groups or {}).items():
+        group = [u for u in users if member(u)]
+        if group:
+            report.groups[name] = _report(group, lists, truth, ks, catalogue, popularity, head)
+    return report
+
+
+def _report(
+    users: Sequence[int],
+    lists: Mapping[int, list[int]],
+    truth: Mapping[int, set[int]],
+    ks: tuple[int, ...],
+    catalogue: Sequence[int],
+    popularity: Mapping[int, float],
+    head: Collection[int],
+) -> Report:
     report = Report(users=len(users), ks=ks)
     for name in ("recall", "ndcg", "mrr", "coverage", "avg_popularity", "long_tail_share"):
         report.metrics[name] = {}
     n = len(users)
+    lists = {u: lists[u] for u in users}
     for k in ks:
         report.metrics["recall"][k] = (
             sum(metrics.recall_at_k(lists[u], truth[u], k) for u in users) / n

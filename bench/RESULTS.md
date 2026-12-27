@@ -190,3 +190,26 @@ python bench/run_latency.py --vectors data/ml32m-vectors.npz --record "Retrieval
 ```
 
 The first command records nothing unless given `--record`; it only has to write the vectors. This note can be deleted once the section is recorded.
+## Two-tower settings, validation, synthetic data with late joiners
+
+- Date: 2026-12-27 02:37 UTC
+- Machine: os Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0
+- Command: `python bench/tune_two_tower.py --synthetic --users 6000 --movies 1500 --late-users 0.3 --record 'Two-tower settings, validation, synthetic data with late joiners'`
+- Data: 6,000 users, 1,500 movies, 1,500 rated_movies, 204,028 ratings, 91,717 positives, 40 tags
+- Splits: 154,918 train, 19,326 val, 19,195 test, 10,589 cold_start, 300 cold_users
+- Cutoffs: validation from 2017-08-16, test from 2017-11-14
+- Fitted on train, scored on validation only. Two-tower: 5 epochs, 2,000,000 sampled examples, 64 dims, lr 0.001
+- Validation users: 3,037, of whom 242 are new (no likes before the cutoff)
+
+| model | recall@10 | recall@100 | ndcg@10 | new: recall@100 | returning: recall@100 | fit (s) |
+|---|---|---|---|---|---|---|
+| popular | 0.0114 | 0.0996 | 0.0061 | 0.1048 | 0.0991 | 0.0 |
+| als | 0.0242 | 0.2008 | 0.0135 | 0.1048 | 0.2091 | 2.3 |
+| two-tower, old | 0.0267 | 0.2470 | 0.0158 | 0.0921 | 0.2605 | 13.4 |
+| two-tower, first likes | 0.0242 | 0.2547 | 0.0141 | 0.1014 | 0.2680 | 9.9 |
+| two-tower, + item bias | 0.0222 | 0.2555 | 0.0135 | 0.1012 | 0.2688 | 11.3 |
+| two-tower, + horizon 10 | 0.0244 | 0.2548 | 0.0147 | 0.0981 | 0.2683 | 10.5 |
+| two-tower, + batch 2048 | 0.0228 | 0.2231 | 0.0141 | 0.0943 | 0.2343 | 15.5 |
+
+Best on validation Recall@100: two-tower, + item bias. To refit it on all the examples and score it on test: `python bench/run_baselines.py --synthetic --users 6000 --movies 1500 --late-users 0.3 --models popular,als,two_tower --tt-min-history 0 --tt-item-bias`
+

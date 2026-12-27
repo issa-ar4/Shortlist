@@ -10,6 +10,15 @@ fast enough to cut tens of thousands of movies to a few hundred.
 
 Both towers end with an L2 normalisation, so scores are cosine similarities
 in [-1, 1], divided by a temperature before any softmax.
+
+With ``item_bias`` on, each movie also has one learned number added to its
+score for everyone. A cosine score has no direct way to say "this movie is
+liked a lot, whoever you are": popularity has to be spread through the
+directions of the vectors, and a user with no history, whose vector is the
+same for everybody, can only point in one direction. The bias carries it
+instead. It stays searchable with an inner-product index by appending it as
+one more number to each movie's vector and a 1 to each user's
+(:meth:`TwoTower.search_keys` and :meth:`TwoTower.search_queries`).
 """
 
 from __future__ import annotations
@@ -33,6 +42,7 @@ class TowerConfig:
     history_len: int = 50
     heads: int = 2
     temperature: float = 0.05
+    item_bias: bool = False
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -146,13 +156,35 @@ class TwoTower(nn.Module):
             self.movie_embedding.weight[0].zero_()
         self.items = ItemTower(vocab, cfg, self.movie_embedding)
         self.users = UserTower(cfg, self.movie_embedding)
+        self.bias = nn.Embedding(vocab.num_movies + 1, 1, padding_idx=0) if cfg.item_bias else None
+        if self.bias is not None:
+            nn.init.zeros_(self.bias.weight)
 
-    def scores(self, user_vecs: torch.Tensor, item_vecs: torch.Tensor) -> torch.Tensor:
-        """``[users, items]`` logits: cosine similarity over the temperature."""
-        return user_vecs @ item_vecs.T / self.cfg.temperature
+    def item_bias(self, items: ItemInputs) -> torch.Tensor:
+        """Each movie's learned bias, ``[items]``; zeros when the model has none."""
+        if self.bias is None:
+            return torch.zeros(len(items))
+        return self.bias(items.movie).squeeze(-1)
+
+    def scores(
+        self, user_vecs: torch.Tensor, item_vecs: torch.Tensor, bias: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        """``[users, items]`` logits: cosine similarity over the temperature, plus
+        each movie's bias when given."""
+        logits = user_vecs @ item_vecs.T / self.cfg.temperature
+        return logits if bias is None else logits + bias.unsqueeze(0)
 
     def forward(self, users: UserInputs, items: ItemInputs) -> torch.Tensor:
-        return self.scores(self.users(users), self.items(items))
+        return self.scores(self.users(users), self.items(items), self.item_bias(items))
+
+    def search_keys(self, item_vecs: torch.Tensor, bias: torch.Tensor) -> torch.Tensor:
+        """Movie vectors for an inner-product index whose scores equal :meth:`scores`."""
+        return torch.cat([item_vecs / self.cfg.temperature, bias.unsqueeze(-1)], dim=-1)
+
+    @staticmethod
+    def search_queries(user_vecs: torch.Tensor) -> torch.Tensor:
+        """User vectors to search :meth:`search_keys` with."""
+        return torch.cat([user_vecs, torch.ones(len(user_vecs), 1)], dim=-1)
 
     @torch.no_grad()
     def encode_items(self, items: ItemInputs, batch: int = 4096) -> torch.Tensor:
@@ -167,3 +199,7 @@ class TwoTower(nn.Module):
         finally:
             self.train(was_training)
         return torch.cat(parts) if parts else torch.zeros(0, self.cfg.dim)
+
+    @torch.no_grad()
+    def encode_bias(self, items: ItemInputs) -> torch.Tensor:
+        return self.item_bias(items).detach()

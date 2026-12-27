@@ -181,3 +181,23 @@ def test_bad_quantiles_are_rejected(ratings):
         cutoffs_at_quantiles(ratings, 0.9, 0.8)
     with pytest.raises(SplitError):
         cutoffs_at_quantiles(ratings.head(0))
+
+
+def test_late_joiners_are_new_at_the_cutoff(tmp_path):
+    from shortlist.data.load import load_movielens
+    from shortlist.data.synthetic import SyntheticSpec, write_synthetic
+
+    write_synthetic(tmp_path / "a", SyntheticSpec(users=100, movies=50))
+    write_synthetic(tmp_path / "b", SyntheticSpec(users=100, movies=50, late_fraction=0.0))
+    assert (tmp_path / "a" / "ratings.csv").read_bytes() == (
+        tmp_path / "b" / "ratings.csv"
+    ).read_bytes()  # the default data is unchanged
+    write_synthetic(tmp_path / "c", SyntheticSpec(users=300, movies=50, late_fraction=0.5))
+    ratings = load_movielens(tmp_path / "c").ratings
+    from shortlist.data.synthetic import START, YEAR
+
+    last_fifth = datetime.fromtimestamp(START + 8 * YEAR, UTC)
+    first = ratings.group_by("userId").agg(pl.col("ts").min())
+    late = first.filter(pl.col("ts") >= last_fifth).height
+    # About half the users join in the last fifth of the ten years.
+    assert 0.3 * first.height < late < 0.7 * first.height

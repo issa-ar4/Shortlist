@@ -27,7 +27,7 @@ import torch
 from shortlist.baselines import ALS, ItemCooccurrence, MostPopular
 from shortlist.data.load import MovieLens, load_movielens
 from shortlist.data.splits import SplitConfig, Splits, cutoffs_at_quantiles, split_by_time
-from shortlist.eval.harness import Report, evaluate
+from shortlist.eval.harness import Report, evaluate, history_groups
 from shortlist.retrieval.model import TowerConfig
 from shortlist.retrieval.pipeline import ExampleConfig, TwoTowerRecommender
 from shortlist.retrieval.train import TrainConfig
@@ -51,6 +51,9 @@ class RunConfig:
     tt_lr: float = 1e-3
     tt_max_per_user: int | None = 200
     tt_max_examples: int | None = None
+    tt_min_history: int = 0
+    tt_horizon: int = 1
+    tt_item_bias: bool = False
 
 
 MODEL_NAMES = ("popular", "cooccurrence", "als", "two_tower")
@@ -63,7 +66,12 @@ def build_model(name: str, config: RunConfig, data: MovieLens | None = None, log
         return TwoTowerRecommender(
             data.movies,
             data.tags,
-            TowerConfig(dim=config.tt_dim, id_dim=config.tt_dim, seed=config.seed),
+            TowerConfig(
+                dim=config.tt_dim,
+                id_dim=config.tt_dim,
+                item_bias=config.tt_item_bias,
+                seed=config.seed,
+            ),
             TrainConfig(
                 epochs=config.tt_epochs,
                 batch_size=config.tt_batch_size,
@@ -71,6 +79,8 @@ def build_model(name: str, config: RunConfig, data: MovieLens | None = None, log
                 seed=config.seed,
             ),
             ExampleConfig(
+                min_history=config.tt_min_history,
+                target_horizon=config.tt_horizon,
                 max_per_user=config.tt_max_per_user,
                 max_examples=config.tt_max_examples,
                 seed=config.seed,
@@ -119,11 +129,12 @@ def score_models(
     data: MovieLens | None = None,
 ) -> list[ModelResult]:
     results = []
+    groups = history_groups(fit_on)
     for name in config.models:
         model = build_model(name, config, data, log)
         _, fit_s = _timed(lambda m=model: m.fit(fit_on))
         report, eval_s = _timed(
-            lambda m=model: evaluate(m, fit_on, eval_on, catalogue, ks=config.ks)
+            lambda m=model: evaluate(m, fit_on, eval_on, catalogue, ks=config.ks, groups=groups)
         )
         log(f"{name}: fit {fit_s:.1f}s, eval {eval_s:.1f}s, users {report.users}")
         results.append(ModelResult(name, fit_s, eval_s, report))
@@ -206,6 +217,20 @@ def results_table(results: list[ModelResult]) -> str:
     return "\n".join([header, rule, *rows])
 
 
+def groups_table(results: list[ModelResult]) -> str:
+    """Recall and NDCG for each model on new and returning users separately."""
+    ks = results[0].report.ks if results else ()
+    cols = [(n, k) for n in ("recall", "ndcg") for k in ks]
+    header = "| model | users | " + " | ".join(f"{n}@{k}" for n, k in cols) + " |"
+    rule = "|---" * (len(cols) + 2) + "|"
+    rows = []
+    for r in results:
+        for group, rep in r.report.groups.items():
+            values = " | ".join(f"{rep.get(n, k):.4f}" for n, k in cols)
+            rows.append(f"| {r.name}, {group} | {rep.users:,} | {values} |")
+    return "\n".join([header, rule, *rows])
+
+
 def markdown(result: RunResult, title: str, command: str, when: datetime | None = None) -> str:
     when = when or datetime.now(UTC)
     c = result.config
@@ -225,6 +250,9 @@ def markdown(result: RunResult, title: str, command: str, when: datetime | None 
             f", two-tower {c.tt_dim} dims x {c.tt_epochs} epochs, batch {c.tt_batch_size}, "
             f"lr {c.tt_lr}, at most {c.tt_max_per_user} examples per user"
             + (f" and {c.tt_max_examples} in all" if c.tt_max_examples else "")
+            + f", first likes {'kept' if c.tt_min_history == 0 else 'dropped'}"
+            + f", targets from the next {c.tt_horizon} like{'s' if c.tt_horizon > 1 else ''}"
+            + f", item bias {'on' if c.tt_item_bias else 'off'}"
             if "two_tower" in c.models
             else ""
         ),
@@ -236,6 +264,17 @@ def markdown(result: RunResult, title: str, command: str, when: datetime | None 
         "Validation set, models fitted on train:",
         "",
         results_table(result.validation),
+        "",
+        "By user group: new users liked nothing in the data the model was fitted on, "
+        "returning users liked at least one movie.",
+        "",
+        "Test:",
+        "",
+        groups_table(result.test),
+        "",
+        "Validation:",
+        "",
+        groups_table(result.validation),
         "",
     ]
     return "\n".join(lines)

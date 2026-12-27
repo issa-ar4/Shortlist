@@ -6,7 +6,7 @@ import pytest
 from shortlist.data.load import load_movielens
 from shortlist.data.splits import SplitConfig, cutoffs_at_quantiles, split_by_time
 from shortlist.data.synthetic import SyntheticSpec, write_synthetic
-from shortlist.eval.harness import evaluate, ground_truth, item_popularity
+from shortlist.eval.harness import evaluate, ground_truth, history_groups, item_popularity
 
 TS = datetime(2020, 1, 1, tzinfo=UTC)
 
@@ -146,3 +146,20 @@ def test_pipeline_on_synthetic_data(tmp_path):
     assert pop.get("long_tail_share", 10) < 0.5
     for name in ("recall", "ndcg", "mrr"):
         assert 0.0 <= pop.get(name, 10) <= 1.0
+
+
+def test_groups_are_scored_from_the_same_lists():
+    model = Fixed({1: [5, 1, 4], 2: [6]})
+    groups = {"one": lambda u: u == 1, "two": lambda u: u == 2, "none": lambda u: False}
+    report = evaluate(model, TRAIN, EVAL, catalogue=range(1, 11), ks=(3,), groups=groups)
+    assert report.get("recall", 3) == pytest.approx((1.0 + 1.0) / 2)
+    assert report.groups["one"].users == 1 and report.groups["one"].get("recall", 3) == 1.0
+    assert report.groups["two"].get("mrr", 3) == 1.0
+    assert "none" not in report.groups  # a group with no users is left out
+
+
+def test_history_groups_split_on_likes_in_the_fitted_data():
+    # Users 1-3 liked something in TRAIN; user 4 only rated low, user 9 is unseen.
+    groups = history_groups(TRAIN)
+    assert [u for u in (1, 2, 3, 4, 9) if groups["returning"](u)] == [1, 2, 3]
+    assert [u for u in (1, 2, 3, 4, 9) if groups["new"](u)] == [4, 9]

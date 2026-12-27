@@ -40,6 +40,24 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--tt-lr", type=float, default=1e-3)
     p.add_argument("--tt-max-per-user", type=int, default=200)
     p.add_argument("--tt-max-examples", type=int, default=None)
+    p.add_argument(
+        "--tt-min-history",
+        type=int,
+        default=0,
+        help="earlier likes a training example needs; 1 drops first likes (the old default)",
+    )
+    p.add_argument(
+        "--tt-horizon", type=int, default=1, help="draw each target from this many next likes"
+    )
+    p.add_argument(
+        "--tt-item-bias", action="store_true", help="give each movie a learned score bias"
+    )
+    p.add_argument(
+        "--late-users",
+        type=float,
+        default=0.0,
+        help="synthetic only: share of users who join near the end, so they're new at test time",
+    )
     p.add_argument("--record", metavar="TITLE", help="append the results to bench/RESULTS.md")
     p.add_argument("--results", default=str(RESULTS), help=argparse.SUPPRESS)
     return p.parse_args(argv)
@@ -59,6 +77,9 @@ def main(argv: list[str] | None = None) -> str:
         tt_lr=a.tt_lr,
         tt_max_per_user=a.tt_max_per_user,
         tt_max_examples=a.tt_max_examples,
+        tt_min_history=a.tt_min_history,
+        tt_horizon=a.tt_horizon,
+        tt_item_bias=a.tt_item_bias,
         models=tuple(m.strip() for m in a.models.split(",") if m.strip()),
     )
     title = a.record or "Baselines"
@@ -67,7 +88,10 @@ def main(argv: list[str] | None = None) -> str:
         data = a.data
         if a.synthetic:
             data = tmp
-            write_synthetic(tmp, SyntheticSpec(users=a.users, movies=a.movies, seed=a.seed))
+            spec = SyntheticSpec(
+                users=a.users, movies=a.movies, seed=a.seed, late_fraction=a.late_users
+            )
+            write_synthetic(tmp, spec)
         section = markdown(run(data, config), title, command)
     print(section)
     if a.record:

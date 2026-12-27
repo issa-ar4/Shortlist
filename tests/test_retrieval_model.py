@@ -162,3 +162,22 @@ def test_encode_items_batches_and_keeps_mode(tables, vocab):
 def test_bad_config_is_refused(changes):
     with pytest.raises(ValueError):
         TowerConfig(**{**CFG.__dict__, **changes})
+
+
+def test_item_bias_adds_to_scores_and_survives_an_inner_product_search(tables, vocab):
+    m = model(vocab, item_bias=True)
+    assert model(vocab).bias is None
+    items = ItemInputs.from_table(tables.items, vocab)
+    users = UserInputs.from_table(tables.users, vocab, CFG.history_len)
+    with torch.no_grad():
+        m.bias.weight.normal_()
+        m.bias.weight[0].zero_()
+        u, v, b = m.users(users), m.items(items), m.item_bias(items)
+        plain = u @ v.T / CFG.temperature
+        torch.testing.assert_close(m(users, items), plain + b)
+        # Appending the bias to each movie and a 1 to each user keeps the same scores.
+        keyed = m.search_queries(u) @ m.search_keys(v, b).T
+        torch.testing.assert_close(keyed, plain + b)
+    loss = F.cross_entropy(m(users, items), torch.arange(len(users)) % len(items))
+    loss.backward()
+    assert m.bias.weight.grad.abs().sum() > 0 and m.bias.weight.grad[0].abs().sum() == 0

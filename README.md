@@ -15,6 +15,8 @@ Test set: 20,891 users' likes from 2020-11-05 on, with every model fitted on eve
 
 ALS is the best model so far. **The two-tower model loses to all three baselines, including the most-popular list.** The main reason is new users: most of the scored test users have no likes before the cutoff. The baselines give them the popular list, while the two-tower model is never trained on an empty history and ranks movies badly for them. [docs/design.md](docs/design.md) has the details.
 
+A fix is on main and hasn't been run on MovieLens yet, so the table above is still the model before it. Training now keeps each user's first like as an example with an empty history, the case new users present. Every results table now splits users into new and returning, so the next run shows how much of the gap each group accounts for. Two further changes are optional and get picked on the validation set: a learned per-movie score bias, which gives popularity a direct way into the score, and drawing each training target from the next 10 likes instead of only the next one. On synthetic data with late-joining users, keeping first likes brought new users from 0.092 Recall@100 to 0.101, level with the popular list's 0.105, without hurting returning users. Nothing here hands new users a popularity list: whatever they get is the model's own answer.
+
 These come from a local run on an Apple Silicon Mac with 24 GB of RAM. The full tables, with validation scores, machine and exact commands, are in [bench/RESULTS.md](bench/RESULTS.md). Every number below marked synthetic comes from small generated datasets, which check that the pipeline works and don't predict these results.
 
 ## What works today
@@ -109,7 +111,14 @@ python bench/run_baselines.py --synthetic --models popular,cooccurrence,als,two_
 python bench/run_baselines.py --data data/raw/ml-32m --models als,two_tower --record "MovieLens 32M, two-tower vs ALS"
 ```
 
-The MovieLens run took about two hours and peaked near 19 GB of memory; `--tt-max-examples 5000000` trains on fewer examples if that is too much.
+The MovieLens run took about two hours and peaked near 19 GB of memory; `--tt-max-examples 5000000` trains on fewer examples if that is too much. Every run also prints each model's scores on new and returning users separately.
+
+`bench/tune_two_tower.py` chooses the two-tower settings. It fits five variants on the training period, each adding one change to the last, and scores them on validation only, beside the popular list and ALS. It trains on a sample of 2 million examples so the whole comparison should cost roughly as much as one fit on every example, then prints the command that refits the best variant on everything and scores it on test.
+
+```sh
+python bench/tune_two_tower.py --synthetic --late-users 0.3
+python bench/tune_two_tower.py --data data/raw/ml-32m --record "Two-tower settings, MovieLens 32M validation"
+```
 
 On the synthetic data the two-tower model beats ALS on Recall@100, 0.359 against 0.302 on the test set and 0.330 against 0.255 on validation, and edges out co-occurrence (0.351). It gives up some long-tail share for that. None of that carried over to MovieLens 32M, the comparison that counts: there it scores 0.1328 on Recall@100 against 0.2821 for ALS on the test set, and 0.1371 against 0.2799 on validation.
 

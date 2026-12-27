@@ -6,6 +6,11 @@ brackets, pipe-separated genres, "(no genres listed)", Unix timestamps) and a
 few deliberately bad rows that cleaning must remove. Users prefer one genre,
 so there is a real signal for models to find.
 
+Users join at random times in the first half of the span. With
+``late_fraction`` above 0, that share of users joins in the last fifth
+instead, so they have no ratings before the validation or test cutoff: the
+new-user case that dominates MovieLens's later years.
+
 Usage::
 
     python -m shortlist.data.synthetic --out data/synthetic
@@ -31,6 +36,7 @@ class SyntheticSpec:
     ratings_per_user: tuple[int, int] = (10, 60)
     years: int = 10
     seed: int = 0
+    late_fraction: float = 0.0  # share of users who join in the last fifth of the span
 
 
 @dataclass(frozen=True)
@@ -65,6 +71,8 @@ def write_synthetic(out_dir: str | Path, spec: SyntheticSpec = SyntheticSpec()) 
     for u in range(1, spec.users + 1):
         fav = rng.choice(GENRES)
         joined = START + rng.randrange(span // 2)
+        if spec.late_fraction and rng.random() < spec.late_fraction:
+            joined = START + span - span // 5 + rng.randrange(span // 5)
         n = rng.randint(*spec.ratings_per_user)
         seen: set[int] = set()
         for _ in range(n):

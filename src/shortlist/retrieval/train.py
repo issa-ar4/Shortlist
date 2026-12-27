@@ -40,13 +40,15 @@ def in_batch_softmax_loss(
     item_ids: torch.Tensor,
     temperature: float,
     log_q: torch.Tensor | None = None,
+    item_bias: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Mean cross-entropy of each user's own item against the batch's other items.
 
     ``user_vecs`` and ``item_vecs`` are ``[batch, dim]``, row i of each being
     one example. ``item_ids`` names each row's item so repeats can be found.
     ``log_q`` is each row's item's log sampling probability; when given it is
-    subtracted from that item's column of logits.
+    subtracted from that item's column of logits. ``item_bias`` is each row's
+    item's learned bias, added to its column.
     """
     if user_vecs.shape != item_vecs.shape or item_ids.shape != user_vecs.shape[:1]:
         raise ValueError(
@@ -54,6 +56,8 @@ def in_batch_softmax_loss(
             f"items {tuple(item_vecs.shape)}, ids {tuple(item_ids.shape)}"
         )
     logits = user_vecs @ item_vecs.T / temperature  # [batch, batch]
+    if item_bias is not None:
+        logits = logits + item_bias.unsqueeze(0)
     if log_q is not None:
         logits = logits - log_q.unsqueeze(0)
     same = item_ids.unsqueeze(0) == item_ids.unsqueeze(1)
@@ -206,9 +210,11 @@ def train(
             else:
                 log_q = None
             user_vecs = model.users(data.users.select(rows))
-            item_vecs = model.items(data.items.select(targets))
+            batch_items = data.items.select(targets)
+            item_vecs = model.items(batch_items)
+            bias = model.item_bias(batch_items) if model.bias is not None else None
             loss = in_batch_softmax_loss(
-                user_vecs, item_vecs, targets, model.cfg.temperature, log_q
+                user_vecs, item_vecs, targets, model.cfg.temperature, log_q, bias
             )
             opt.zero_grad()
             loss.backward()

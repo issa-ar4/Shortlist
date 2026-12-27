@@ -2,10 +2,19 @@
 
 **Examples.** Every like becomes one example: the user as they were just
 before that like (their earlier likes, most recent last, and their rating
-counts and mean rating up to that moment) paired with the movie they liked
-next. Each example only looks backwards, so the model learns to predict the
-next like from the past, exactly the task it faces at evaluation, and a
-user's later taste never leaks into an earlier example.
+counts and mean rating up to that moment) paired with a movie they liked
+from then on. Each example's user side only looks backwards, so a user's
+later taste never leaks into what the tower sees.
+
+A user's first like is an example too, with an empty history. New users are
+encoded from an empty history at recommendation time, so the model has to
+learn what to do with one; without these examples it never sees that input.
+
+With ``target_horizon`` 1 the target is the very next like. A larger horizon
+picks the target at random from the next ``target_horizon`` likes. The
+evaluation asks for everything a user likes over the next period, not just
+the next movie, and a target drawn from a window teaches that broader task
+instead of the order a user happened to rate in.
 
 A heavy rater can have thousands of likes. Keeping only each user's most
 recent ``max_per_user`` examples stops a few heavy raters from dominating
@@ -18,7 +27,9 @@ the same way. ``fit`` builds the feature tables from the ratings it is given,
 makes the examples and trains. ``recommend`` encodes each user from their
 whole history in the fitted data and returns the best-scoring movies they
 haven't rated. A user the model has never seen is encoded from an empty
-history, which the tower turns into a general taste vector.
+history, which the tower turns into a general taste vector. That is the
+model's own answer for a new user, learned from first likes; nothing here
+falls back to a popularity list.
 """
 
 from __future__ import annotations
@@ -42,7 +53,8 @@ from shortlist.retrieval.train import TrainConfig, TrainingData, TrainResult, tr
 
 @dataclass(frozen=True)
 class ExampleConfig:
-    min_history: int = 1  # earlier likes an example needs
+    min_history: int = 0  # earlier likes an example needs; 0 keeps each user's first like
+    target_horizon: int = 1  # the target is drawn from this many likes from here on
     max_per_user: int | None = 200  # most recent examples kept per user
     max_examples: int | None = None  # random sample of this many, if set
     threshold: float = POSITIVE_THRESHOLD
@@ -51,6 +63,8 @@ class ExampleConfig:
     def __post_init__(self) -> None:
         if self.min_history < 0:
             raise ValueError("min_history can't be negative")
+        if self.target_horizon < 1:
+            raise ValueError("target_horizon must be at least 1")
         for name in ("max_per_user", "max_examples"):
             value = getattr(self, name)
             if value is not None and value <= 0:
@@ -95,6 +109,7 @@ def next_like_examples(ratings: pl.DataFrame, history_len: int, cfg: ExampleConf
         .agg("movieId", "n_before", "likes_before", "mean_before")
     )
     out = Examples()
+    rng = random.Random(cfg.seed)
     for user, movies, n_before, likes_before, means in rows.iter_rows():
         picks = [j for j in range(len(movies)) if j >= cfg.min_history]
         if cfg.max_per_user is not None:
@@ -105,7 +120,8 @@ def next_like_examples(ratings: pl.DataFrame, history_len: int, cfg: ExampleConf
             out.n_ratings.append(n_before[j])
             out.n_positives.append(likes_before[j])
             out.mean_rating.append(means[j])
-            out.targets.append(movies[j])
+            end = min(len(movies), j + cfg.target_horizon)
+            out.targets.append(movies[j if end - j == 1 else rng.randrange(j, end)])
     if cfg.max_examples is not None and len(out) > cfg.max_examples:
         keep = sorted(random.Random(cfg.seed).sample(range(len(out)), cfg.max_examples))
         out = Examples(*([lst[i] for i in keep] for lst in vars(out).values()))
@@ -169,6 +185,7 @@ class TwoTowerRecommender:
             self.model, data, self.training, lambda e, loss: self.log(f"  epoch {e}: {loss:.4f}")
         )
         self.item_vecs = self.model.encode_items(self.items)
+        self.item_bias = self.model.encode_bias(self.items)
         self.movie_ids = list(self.vocab.movie_ids)
         self.user_rows = {u: i for i, u in enumerate(self.tables.users["userId"].to_list())}
         self.seen = seen_by_user(ratings)
@@ -178,7 +195,12 @@ class TwoTowerRecommender:
     def build_index(self, config: IndexConfig) -> ItemIndex:
         """Put the item vectors in a FAISS index; ``recommend`` then searches it
         instead of scoring every movie."""
-        self.ann = ItemIndex.build(self.item_vecs, self.movie_ids, config)
+        keys = (
+            self.model.search_keys(self.item_vecs, self.item_bias)
+            if self.model.bias is not None
+            else self.item_vecs
+        )
+        self.ann = ItemIndex.build(keys, self.movie_ids, config)
         return self.ann
 
     @torch.no_grad()
@@ -205,7 +227,7 @@ class TwoTowerRecommender:
             if self.ann is not None:
                 out |= self._recommend_ann(chunk, k)
                 continue
-            scores = self.model.scores(self.user_vectors(chunk), self.item_vecs)
+            scores = self.model.scores(self.user_vectors(chunk), self.item_vecs, self.item_bias)
             # Take enough extra to skip past movies the user already rated.
             for row, user in enumerate(chunk):
                 seen = self.seen.get(user, set())
@@ -219,7 +241,10 @@ class TwoTowerRecommender:
         # search for the whole batch uses the batch's largest history.
         assert self.ann is not None
         extra = max((len(self.seen.get(u, ())) for u in users), default=0)
-        found = self.ann.search_ids(self.user_vectors(users), k + extra)
+        queries = self.user_vectors(users)
+        if self.model.bias is not None:
+            queries = self.model.search_queries(queries)
+        found = self.ann.search_ids(queries, k + extra)
         out = {}
         for user, ids in zip(users, found, strict=True):
             seen = self.seen.get(user, set())
