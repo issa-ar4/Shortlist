@@ -17,7 +17,7 @@ Milestones from docs/SPEC.md split into 26 steps, each sized for one run. A run 
 - [x] Step 11 · M3 · Training data pipeline and comparison against ALS on Recall@100
 - [x] Step 12 · M4 · FAISS index export (IVF or HNSW), recall lost vs exact search
 - [x] Step 13 · M4 · Retrieval latency benchmark
-- [ ] Step 14 · M5 · Ranking features per (user, candidate) pair
+- [x] Step 14 · M5 · Ranking features per (user, candidate) pair
 - [ ] Step 15 · M5 · LightGBM LambdaRank baseline
 - [ ] Step 16 · M5 · DCN-v2 ranking network and training
 - [ ] Step 17 · M5 · NDCG@10 comparison of the rankers over retrieved candidates

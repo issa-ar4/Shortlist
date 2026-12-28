@@ -219,6 +219,28 @@ class TwoTowerRecommender:
         self.model.eval()
         return self.model.users(inputs)
 
+    def recommend_scored(
+        self, user_ids: Sequence[int], k: int
+    ) -> dict[int, list[tuple[int, float]]]:
+        """Like :meth:`recommend`, with each movie's score: the logit the model
+        gives it, which the ranker uses as a feature. Scores every movie
+        exactly, ignoring any index."""
+        out: dict[int, list[tuple[int, float]]] = {}
+        for b in range(0, len(user_ids), 1024):
+            chunk = list(user_ids[b : b + 1024])
+            scores = self.model.scores(self.user_vectors(chunk), self.item_vecs, self.item_bias)
+            for row, user in enumerate(chunk):
+                seen = self.seen.get(user, set())
+                take = min(len(self.movie_ids), k + len(seen))
+                top = torch.topk(scores[row], take)
+                picked = [
+                    (self.movie_ids[j], float(v))
+                    for v, j in zip(top.values.tolist(), top.indices.tolist(), strict=True)
+                    if self.movie_ids[j] not in seen
+                ]
+                out[user] = picked[:k]
+        return out
+
     def recommend(self, user_ids: Sequence[int], k: int) -> Mapping[int, list[int]]:
         out: dict[int, list[int]] = {}
         batch = 1024

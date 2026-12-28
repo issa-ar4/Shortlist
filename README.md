@@ -11,11 +11,12 @@ Test set: 20,891 users' likes from 2020-11-05 on, with every model fitted on eve
 | most popular | 0.0509 | 0.2439 | 0.2734 | 3.2 |
 | co-occurrence | 0.0589 | 0.2732 | 0.2923 | 1684.8 |
 | ALS | 0.0614 | 0.2821 | 0.2983 | 119.9 |
-| two-tower | 0.0247 | 0.1328 | 0.0741 | 3497.2 |
+| two-tower, first version | 0.0247 | 0.1328 | 0.0741 | 3497.2 |
+| two-tower, after the fix | 0.0575 | 0.2423 | 0.2822 | 4116.3 |
 
-ALS is the best model so far. **The two-tower model loses to all three baselines, including the most-popular list.** The main reason is new users: most of the scored test users have no likes before the cutoff. The baselines give them the popular list, while the two-tower model is never trained on an empty history and ranks movies badly for them. [docs/design.md](docs/design.md) has the details.
+ALS is still the best model. The two-tower model's first version lost to all three baselines, mostly on new users: 13,536 of the 20,891 test users liked nothing before the cutoff, and the model had never trained on an empty history. The fix trains on each user's first like with an empty history, adds a learned per-movie score bias, and draws each training target from the user's next 10 likes rather than only the next one. Those settings were picked on the validation set, never on test.
 
-A fix is on main and hasn't been run on MovieLens yet, so the table above is still the model before it. Training now keeps each user's first like as an example with an empty history, the case new users present. Every results table now splits users into new and returning, so the next run shows how much of the gap each group accounts for. Two further changes are optional and get picked on the validation set: a learned per-movie score bias, which gives popularity a direct way into the score, and drawing each training target from the next 10 likes instead of only the next one. On synthetic data with late-joining users, keeping first likes brought new users from 0.092 Recall@100 to 0.101, level with the popular list's 0.105, without hurting returning users. Nothing here hands new users a popularity list: whatever they get is the model's own answer.
+After the fix the two-tower model nearly matches the popular list on Recall@100 (0.2423 against 0.2439) and beats it on Recall@10 (0.0575 against 0.0509), with ALS still ahead on both. Split by group on test, returning users get 0.2473 against ALS's 0.2516 (on validation it was ahead, 0.2395 against 0.2269), and new users get 0.2397 against the popular list's 0.2986. So new users are still where it loses, by much less than before. It also spreads its recommendations over far more of the catalogue: 19% of movies appear in someone's top 100, against 5% for ALS. Nothing hands new users a popularity list; whatever they get is the model's own answer.
 
 These come from a local run on an Apple Silicon Mac with 24 GB of RAM. The full tables, with validation scores, machine and exact commands, are in [bench/RESULTS.md](bench/RESULTS.md). Every number below marked synthetic comes from small generated datasets, which check that the pipeline works and don't predict these results.
 
@@ -140,7 +141,16 @@ python bench/run_latency.py --items 1000000 --queries 1000
 
 Exact search is fine at MovieLens's size, about 1.6 ms per query, but at a million items it takes 41 ms. HNSW with `ef_search=256` answers in 0.76 ms there and keeps 97.6% of the exact top 100, and IVF with 32 cells probed answers in 0.45 ms and keeps 97.9%. Encoding the user takes another 0.27 ms. These use generated vectors, clustered so that approximate search behaves about as it does on the MovieLens vectors. `bench/run_ann.py --save-vectors` writes the real ones from a trained model, and `run_latency.py --vectors` times those. The commands for the MovieLens run are in [bench/RESULTS.md](bench/RESULTS.md).
 
-The ranking model is not written yet.
+- `shortlist.ranking`: the features the ranking stage scores, one row per (user, candidate) pair. Retrieval gives each user a few hundred candidates with their scores, and every pair gets 18 numbers: how retrieval scored and ranked it; the movie's rating counts, mean rating, popularity, age and number of genres; the user's rating counts, mean rating and days since they last rated and last liked something; how much of the user's liked movies share the candidate's genres, over all their likes and over their last 10; and the gap between the movie's mean rating and the user's. Everything is computed as of a cutoff, and a missing value stays NaN rather than a made-up number. Tests check every feature by hand on a small dataset, check that ratings after the cutoff change nothing, and check labels and candidate lists against the two-tower model's own recommendations.
+
+```sh
+python bench/ranking_data.py --synthetic --late-users 0.3
+python bench/ranking_data.py --data data/raw/ml-32m --out data/ranking --record "Ranking features, MovieLens 32M"
+```
+
+`bench/ranking_data.py` builds the labelled pairs for the validation period: candidates from a two-tower model fitted on the training period, labelled 1 where the user liked the movie during validation. It reports candidate recall, the most any reranking of those candidates could find, and each feature's AUC within a user's candidates. On synthetic data, 200 candidates hold 54% of what users go on to like, and genre affinity tells liked candidates from the rest better than the retrieval score does (0.64 against 0.54). That suits the synthetic data, where every user favours one genre by construction. The MovieLens run is listed in [bench/RESULTS.md](bench/RESULTS.md).
+
+The ranking models are not written yet.
 
 ## Running the tests
 

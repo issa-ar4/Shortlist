@@ -286,3 +286,44 @@ Validation:
 | two_tower, returning | 6,218 | 0.0549 | 0.2395 | 0.1361 | 0.1641 |
 | two_tower, new | 15,377 | 0.0556 | 0.2405 | 0.3481 | 0.2771 |
 
+## Ranking features, synthetic data with late joiners
+
+- Date: 2026-12-28 01:43 UTC
+- Machine: os Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.60GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0
+- Command: `python bench/ranking_data.py --synthetic --late-users 0.3 --record 'Ranking features, synthetic data with late joiners'`
+- Data: 2,000 users, 1,000 movies, 1,000 rated_movies, 67,687 ratings, 30,248 positives, 40 tags
+- Two-tower fitted on train (validation from 2017-08-08), first likes kept, item bias, targets from the next 10 likes, 5 epochs
+- Pairs: 201,000 (200 candidates for each of 1,005 users), 1,386 liked during validation (0.69%)
+- Candidate recall@200: 0.5380, the most any reranking of these candidates can find
+
+| feature | AUC within a user's candidates | missing |
+|---|---|---|
+| retrieval_score | 0.538 | 0.0% |
+| retrieval_rank | 0.462 | 0.0% |
+| item_log_ratings | 0.496 | 0.0% |
+| item_log_likes | 0.498 | 0.0% |
+| item_mean_rating | 0.491 | 0.0% |
+| item_popularity | 0.498 | 0.0% |
+| item_age_years | 0.499 | 2.8% |
+| item_genres | 0.500 | 0.0% |
+| user_log_ratings | 0.500 | 0.0% |
+| user_log_likes | 0.500 | 0.0% |
+| user_mean_rating | 0.500 | 5.4% |
+| user_days_since_rating | 0.500 | 5.4% |
+| user_days_since_like | 0.500 | 6.8% |
+| genre_affinity_mean | 0.637 | 0.0% |
+| genre_affinity_max | 0.633 | 0.0% |
+| recent_genre_affinity_mean | 0.635 | 0.0% |
+| recent_genre_affinity_max | 0.632 | 0.0% |
+| rating_gap | 0.492 | 5.4% |
+
+
+## Ranking features, MovieLens 32M
+
+Not run yet. It fits the two-tower model on the training period (about an hour on the Mac, like the validation fits above) and writes the labelled pairs for the next ranking steps:
+
+```sh
+python bench/ranking_data.py --data data/raw/ml-32m --out data/ranking --record "Ranking features, MovieLens 32M"
+```
+
+`--tt-max-examples 2000000` makes the fit much faster. This note can be deleted once the section is recorded.
