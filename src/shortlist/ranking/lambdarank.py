@@ -116,7 +116,9 @@ def _group_sizes(pairs: pl.DataFrame) -> np.ndarray:
 
 
 class LambdaRankRanker:
-    """LightGBM's LGBMRanker with the lambdarank objective, on ``features``.
+    """A LightGBM booster with the lambdarank objective, on ``features``. It
+    uses LightGBM's own training API rather than its scikit-learn wrapper, so
+    scikit-learn isn't needed.
 
     Missing feature values (NaN) go to LightGBM as they are: each split
     learns which side they belong on.
@@ -142,26 +144,37 @@ class LambdaRankRanker:
         train, valid = _grouped(train), _grouped(valid)
         if train.is_empty() or valid.is_empty():
             raise ValueError("training and early-stopping pairs both need a liked candidate")
-        self.model = lgb.LGBMRanker(
-            objective="lambdarank",
-            n_estimators=cfg.max_trees,
-            learning_rate=cfg.learning_rate,
-            num_leaves=cfg.num_leaves,
-            min_child_samples=cfg.min_child_samples,
-            random_state=cfg.seed,
-            deterministic=True,
-            force_row_wise=True,
-            verbose=-1,
+        params = {
+            "objective": "lambdarank",
+            "metric": "ndcg",
+            "eval_at": [cfg.eval_at],
+            "learning_rate": cfg.learning_rate,
+            "num_leaves": cfg.num_leaves,
+            "min_data_in_leaf": cfg.min_child_samples,
+            "seed": cfg.seed,
+            "deterministic": True,
+            "force_row_wise": True,
+            "verbosity": -1,
+        }
+        dtrain = lgb.Dataset(
+            self._matrix(train),
+            label=train["label"].to_numpy(),
+            group=_group_sizes(train),
+            feature_name=self.features,
+        )
+        dvalid = lgb.Dataset(
+            self._matrix(valid),
+            label=valid["label"].to_numpy(),
+            group=_group_sizes(valid),
+            reference=dtrain,
         )
         start = time.perf_counter()
-        self.model.fit(
-            self._matrix(train),
-            train["label"].to_numpy(),
-            group=_group_sizes(train),
-            eval_set=[(self._matrix(valid), valid["label"].to_numpy())],
-            eval_group=[_group_sizes(valid)],
-            eval_at=[cfg.eval_at],
-            feature_name=self.features,
+        self.model = lgb.train(
+            params,
+            dtrain,
+            num_boost_round=cfg.max_trees,
+            valid_sets=[dvalid],
+            valid_names=["early_stopping"],
             callbacks=[lgb.early_stopping(cfg.early_stopping_rounds, verbose=False)],
         )
         self.fit_seconds = time.perf_counter() - start
@@ -171,7 +184,7 @@ class LambdaRankRanker:
     def trees(self) -> int:
         """Trees kept: the best iteration early stopping found."""
         self._check_fitted()
-        return int(self.model.best_iteration_ or self.model.n_estimators)
+        return int(self.model.best_iteration or self.model.num_trees())
 
     def predict(self, pairs: pl.DataFrame) -> np.ndarray:
         """A score for every pair, in the order given; higher ranks first."""
@@ -184,7 +197,7 @@ class LambdaRankRanker:
     def importance(self) -> dict[str, float]:
         """Each feature's share of the total split gain, largest first."""
         self._check_fitted()
-        gain = self.model.booster_.feature_importance(importance_type="gain", iteration=self.trees)
+        gain = self.model.feature_importance(importance_type="gain", iteration=self.trees)
         total = float(gain.sum()) or 1.0
         shares = {f: float(g) / total for f, g in zip(self.features, gain, strict=True)}
         return dict(sorted(shares.items(), key=lambda kv: -kv[1]))
