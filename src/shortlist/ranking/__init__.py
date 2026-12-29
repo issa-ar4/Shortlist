@@ -8,12 +8,24 @@ from shortlist.ranking.features import (
     ranking_features,
     retrieve_candidates,
 )
+from shortlist.ranking.lambdarank import (
+    LambdaRankConfig,
+    LambdaRankRanker,
+    ndcg_at_k,
+    split_users,
+    users_with_likes,
+)
 
 __all__ = [
     "FEATURES",
+    "LambdaRankConfig",
+    "LambdaRankRanker",
     "attach_labels",
     "candidate_recall",
     "genre_profiles",
+    "ndcg_at_k",
     "ranking_features",
     "retrieve_candidates",
+    "split_users",
+    "users_with_likes",
 ]

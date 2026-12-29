@@ -150,7 +150,17 @@ python bench/ranking_data.py --data data/raw/ml-32m --out data/ranking --record 
 
 `bench/ranking_data.py` builds the labelled pairs for the validation period: candidates from a two-tower model fitted on the training period, labelled 1 where the user liked the movie during validation. It reports candidate recall, the most any reranking of those candidates could find, and each feature's AUC within a user's candidates. On synthetic data, 200 candidates hold 54% of what users go on to like, and genre affinity tells liked candidates from the rest better than the retrieval score does (0.64 against 0.54). That suits the synthetic data, where every user favours one genre by construction. The MovieLens run is listed in [bench/RESULTS.md](bench/RESULTS.md).
 
-The ranking models are not written yet.
+- LambdaRank: `shortlist.ranking.LambdaRankRanker` trains LightGBM's lambdarank objective on those pairs, grouped by user, so the trees learn to put the movies a user will like at the top of that user's candidate list. Users are split by a hash of their id: 80% train, 10% decide when to stop adding trees (early stopping on NDCG@10), 10% are held out. `ndcg_at_k` measures NDCG@10 over each held-out user's candidates, for users with at least one liked candidate. Missing feature values stay NaN and LightGBM learns where they go. Tests check NDCG against sums worked out by hand, that the split puts every user in exactly one part whatever the row order, and, on generated pairs with a known signal, that the ranker beats both the retrieval order and the best single feature, puts the right feature first by gain, and gives the same scores twice from the same seed.
+
+```sh
+python bench/train_lambdarank.py --synthetic --late-users 0.3
+python bench/ranking_data.py --data data/raw/ml-32m --out data/ranking
+python bench/train_lambdarank.py --pairs data/ranking/validation_pairs.parquet --record "LambdaRank, MovieLens 32M"
+```
+
+It reports the held-out users' NDCG@10 for retrieval's own order, the single best feature and LambdaRank, and each feature's share of the trees' split gain. No numbers are recorded yet: LightGBM isn't installed on the build machine, so the tests that fit a model run in CI, and the runs above are a local step.
+
+The DCN-v2 ranker is not written yet.
 
 ## Running the tests
 
