@@ -1,5 +1,6 @@
 """Stage two: features for each (user, candidate) pair, and the rankers that use them."""
 
+from shortlist.ranking.dcn import CrossLayer, DCNConfig, DCNRanker, DCNv2, FeatureScaler
 from shortlist.ranking.features import (
     FEATURES,
     attach_labels,
@@ -18,6 +19,11 @@ from shortlist.ranking.lambdarank import (
 
 __all__ = [
     "FEATURES",
+    "CrossLayer",
+    "DCNConfig",
+    "DCNRanker",
+    "DCNv2",
+    "FeatureScaler",
     "LambdaRankConfig",
     "LambdaRankRanker",
     "attach_labels",

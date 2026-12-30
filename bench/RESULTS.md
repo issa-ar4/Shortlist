@@ -328,15 +328,14 @@ python bench/ranking_data.py --data data/raw/ml-32m --out data/ranking --record 
 
 `--tt-max-examples 2000000` makes the fit much faster. This note can be deleted once the section is recorded.
 
-## LambdaRank, synthetic data and MovieLens 32M
+## LambdaRank and DCN-v2, MovieLens 32M
 
-Not run yet. LightGBM isn't installed on the build machine. On a machine with the package installed (`pip install -e .`):
+Not run yet. The ranking pairs come from a two-tower fit on MovieLens, which runs locally, and LightGBM isn't installed on the build machine. On a machine with the package installed (`pip install -e .`):
 
 ```sh
-python bench/train_lambdarank.py --synthetic --late-users 0.3 --record "LambdaRank, synthetic data with late joiners"
 python bench/ranking_data.py --data data/raw/ml-32m --out data/ranking --record "Ranking features, MovieLens 32M"
 python bench/train_lambdarank.py --pairs data/ranking/validation_pairs.parquet --record "LambdaRank, MovieLens 32M"
+python bench/train_dcn.py --pairs data/ranking/validation_pairs.parquet --record "DCN-v2, MovieLens 32M"
 ```
 
-This note can be deleted once those sections are recorded.
-
+The synthetic pairs aren't recorded for either ranker on purpose: on them every order of a user's candidates, retrieval's included, scores about 0.03 NDCG@10, a random order's score, so a ranker's number there would be noise. This note can be deleted once the MovieLens sections are recorded.

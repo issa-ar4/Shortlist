@@ -19,7 +19,7 @@ Milestones from docs/SPEC.md split into 26 steps, each sized for one run. A run 
 - [x] Step 13 · M4 · Retrieval latency benchmark
 - [x] Step 14 · M5 · Ranking features per (user, candidate) pair
 - [x] Step 15 · M5 · LightGBM LambdaRank baseline
-- [ ] Step 16 · M5 · DCN-v2 ranking network and training
+- [x] Step 16 · M5 · DCN-v2 ranking network and training
 - [ ] Step 17 · M5 · NDCG@10 comparison of the rankers over retrieved candidates
 - [ ] Step 18 · M6 · Cold start for new users from a few ratings
 - [ ] Step 19 · M6 · Cold start for new movies from content features

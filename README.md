@@ -160,7 +160,13 @@ python bench/train_lambdarank.py --pairs data/ranking/validation_pairs.parquet -
 
 It reports the held-out users' NDCG@10 for retrieval's own order, the single best feature and LambdaRank, and each feature's share of the trees' split gain. No numbers are recorded yet: LightGBM isn't installed on the build machine, so the tests that fit a model run in CI, and the runs above are a local step.
 
-The DCN-v2 ranker is not written yet.
+- DCN-v2: `shortlist.ranking.DCNRanker` is the deep ranker, written in PyTorch from the 2021 paper. Three cross layers, each computing `x0 * (W x + b) + x`, build products of the features up to the fourth degree, and an MLP of 128 and 64 units sits on top (the stacked form; the parallel form and low-rank cross layers are options). Features are standardised with the training users' statistics, and each feature with missing values gets a 0/1 column, so "unknown" isn't mistaken for "average". It trains listwise by default: a softmax over each user's candidates, with the loss on the movies the user liked, so like LambdaRank it learns the order within a user's list. It uses the same 80/10/10 split of users as LambdaRank and keeps the epoch with the best NDCG@10 on the early-stopping users. Tests check a cross layer by hand, feature scaling and missing flags, that the network beats the retrieval order and nearly matches the best single feature on generated pairs with a known signal, that the kept weights reproduce the best epoch's NDCG, the same predictions from the same seed, and that two cross layers find an interaction no weighted sum can: on pairs liked when two features share a sign, NDCG@10 is 0.78 with cross layers against 0.47 without.
+
+```sh
+python bench/train_dcn.py --pairs data/ranking/validation_pairs.parquet --record "DCN-v2, MovieLens 32M"
+```
+
+No ranking numbers are recorded yet. The synthetic dataset turned out to be no test of a ranker: within each user's 200 candidates, every order, retrieval's own included, scores an NDCG@10 of about 0.03, which is what a random order gets. Its users' later likes barely depend on anything the features can see, and with 60 to 300 held-out users the differences between orders are noise. A ranker run on it would report noise as a result, so the real comparison waits for the MovieLens pairs, the same local run as LambdaRank's.
 
 ## Running the tests
 
