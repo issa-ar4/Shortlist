@@ -43,6 +43,10 @@ class TowerConfig:
     heads: int = 2
     temperature: float = 0.05
     item_bias: bool = False
+    # Share of training targets whose movie id is hidden from the item tower,
+    # so it also learns to place a movie from its genres, tags and year alone,
+    # as it must for a movie nobody has rated yet. 0 keeps every id.
+    id_dropout: float = 0.0
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -52,6 +56,8 @@ class TowerConfig:
             raise ValueError(f"sizes must be positive: {self}")
         if self.temperature <= 0:
             raise ValueError(f"temperature must be positive, got {self.temperature}")
+        if not 0.0 <= self.id_dropout <= 1.0:
+            raise ValueError(f"id_dropout must be in [0, 1], got {self.id_dropout}")
 
 
 def _mlp(inp: int, hidden: int, out: int) -> nn.Sequential:
@@ -159,6 +165,17 @@ class TwoTower(nn.Module):
         self.bias = nn.Embedding(vocab.num_movies + 1, 1, padding_idx=0) if cfg.item_bias else None
         if self.bias is not None:
             nn.init.zeros_(self.bias.weight)
+
+    def drop_ids(self, items: ItemInputs, generator: torch.Generator) -> ItemInputs:
+        """``items`` with each movie id replaced by 0, the unknown id, with
+        probability ``id_dropout``, while training. Id 0 has a fixed zero
+        embedding and no bias, so a dropped movie is seen through its content
+        alone, exactly as a movie with no ratings is at serving time."""
+        p = self.cfg.id_dropout
+        if not self.training or p == 0.0:
+            return items
+        keep = torch.rand(len(items), generator=generator) >= p
+        return ItemInputs(items.movie * keep, items.genres, items.tags, items.year)
 
     def item_bias(self, items: ItemInputs) -> torch.Tensor:
         """Each movie's learned bias, ``[items]``; zeros when the model has none."""

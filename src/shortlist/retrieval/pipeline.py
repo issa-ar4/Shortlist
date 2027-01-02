@@ -158,7 +158,11 @@ class TwoTowerRecommender:
         training: TrainConfig | None = None,
         examples: ExampleConfig | None = None,
         log: Callable[[str], None] = lambda _: None,
+        unrated_movies: str = "content",
     ) -> None:
+        if unrated_movies not in ("content", "id"):
+            raise ValueError(f"unrated_movies must be 'content' or 'id', got {unrated_movies!r}")
+        self.unrated_movies = unrated_movies
         self.movies = movies
         self.tags = tags
         self.tower = tower or TowerConfig()
@@ -177,6 +181,14 @@ class TwoTowerRecommender:
         )
         self.vocab = Vocab.from_tables(self.tables)
         self.items = ItemInputs.from_table(self.tables.items, self.vocab)
+        if self.unrated_movies == "content":
+            # A movie nobody rated in the data given never shows up as a target
+            # or in a history, so its id embedding is never trained and is only
+            # its random starting value. Encode it from its content alone.
+            unrated = torch.tensor(
+                (self.tables.items["n_ratings"] == 0).to_list(), dtype=torch.bool
+            )
+            self.items.movie[unrated] = 0
         examples = next_like_examples(ratings, self.tower.history_len, self.example_config)
         data = training_data(examples, self.vocab, self.items, self.tower.history_len)
         self.log(f"two_tower: {len(data)} examples, {len(self.items)} movies")
@@ -218,6 +230,16 @@ class TwoTowerRecommender:
         )
         self.model.eval()
         return self.model.users(inputs)
+
+    @torch.no_grad()
+    def score_movies(self, user_ids: Sequence[int], movie_ids: Sequence[int]) -> torch.Tensor:
+        """``[users, movies]`` scores of the given movies for the given users,
+        each movie's bias included. A movie the model wasn't fitted with
+        raises a KeyError."""
+        index = {m: j for j, m in enumerate(self.movie_ids)}
+        rows = torch.tensor([index[m] for m in movie_ids], dtype=torch.long)
+        bias = self.item_bias[rows] if self.model.bias is not None else None
+        return self.model.scores(self.user_vectors(user_ids), self.item_vecs[rows], bias)
 
     @torch.no_grad()
     def vectors_from_ratings(self, ratings: Sequence[pl.DataFrame]) -> torch.Tensor:

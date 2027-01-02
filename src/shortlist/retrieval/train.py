@@ -210,7 +210,7 @@ def train(
             else:
                 log_q = None
             user_vecs = model.users(data.users.select(rows))
-            batch_items = data.items.select(targets)
+            batch_items = model.drop_ids(data.items.select(targets), gen)
             item_vecs = model.items(batch_items)
             bias = model.item_bias(batch_items) if model.bias is not None else None
             loss = in_batch_softmax_loss(

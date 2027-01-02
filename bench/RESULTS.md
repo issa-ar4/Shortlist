@@ -338,6 +338,7 @@ python bench/train_lambdarank.py --pairs data/ranking/validation_pairs.parquet -
 python bench/train_dcn.py --pairs data/ranking/validation_pairs.parquet --record "DCN-v2, MovieLens 32M"
 python bench/compare_rankers.py --data data/raw/ml-32m --record "Rankers on the test period, MovieLens 32M"
 python bench/run_cold_start.py --data data/raw/ml-32m --record "Cold-start users, MovieLens 32M"
+python bench/run_new_movies.py --data data/raw/ml-32m --mode first_rated_in_test --record "New movies, MovieLens 32M"
 ```
 
 The last one fits the two-tower model twice (on train, then on train and validation), so it takes about two hours; `--tt-max-examples 2000000` cuts that to minutes.
@@ -369,4 +370,20 @@ The synthetic pairs aren't recorded for either ranker on purpose: on them every 
 | two_tower | 3 | 0.0192 | 0.1603 | 0.0191 | 0.0680 |
 | two_tower | 5 | 0.0228 | 0.1752 | 0.0217 | 0.0760 |
 | two_tower | 10 | 0.0216 | 0.1973 | 0.0251 | 0.0860 |
+
+## New movies, synthetic data, 10,000 users and 2,000 movies
+
+- Date: 2027-01-02 01:49 UTC
+- Machine: os Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.30GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0
+- Command: `python bench/run_new_movies.py --synthetic --users 10000 --movies 2000 --record 'New movies, synthetic data, 10,000 users and 2,000 movies'`
+- Data: 10,000 users, 2,000 movies, 2,000 rated_movies, 343,179 ratings, 154,781 positives, 40 tags
+- New movies: 192 (10% of movies held out at random, all their ratings removed). Models fitted on train and validation without them. 1,322 users with a history there liked one in the test period; each gets every new movie ranked.
+
+| scorer | Recall@10 | Recall@50 | NDCG@10 | NDCG@50 |
+|---|---|---|---|---|
+| random order (expected) | 0.0521 | 0.2604 | n/a | n/a |
+| genre affinity | 0.2060 | 0.9120 | 0.0945 | 0.2473 |
+| two-tower, own untrained id | 0.2143 | 0.9368 | 0.0955 | 0.2521 |
+| two-tower, content only | 0.2068 | 0.9411 | 0.0950 | 0.2542 |
+| two-tower, content only, id dropout 0.3 | 0.1987 | 0.9454 | 0.0907 | 0.2530 |
 

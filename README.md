@@ -182,7 +182,15 @@ It needs the MovieLens data, like the other ranking runs, so it is listed in ben
 python bench/run_cold_start.py --data data/raw/ml-32m --record "Cold-start users, MovieLens 32M"
 ```
 
-On synthetic data (10,000 users, 444 of them cold-start), the two-tower model does best from 3 ratings on: Recall@100 rises from 0.107 with one rating to 0.197 with ten, against 0.068 for popular at every count. Co-occurrence and ALS land between them. The full table is in bench/RESULTS.md.
+On synthetic data (10,000 users, 444 of them cold-start), the two-tower model does best at every count on Recall@100: Recall@100 rises from 0.107 with one rating to 0.197 with ten, against 0.068 for popular at every count. Co-occurrence and ALS land between them. The full table is in bench/RESULTS.md.
+
+- Cold start for new movies: a movie nobody has rated has only its genres, tags and year. The two-tower model now encodes such a movie from that content alone, with the unknown id in place of its own, since its own id embedding was never trained and is just its random starting value (`unrated_movies="content"`, the default; `"id"` keeps the old behaviour, which every two-tower run recorded before this step used). `TowerConfig(id_dropout=...)` hides a share of training targets' ids so the item tower also learns to place movies from content, as it must at serving time. `shortlist.eval.new_movies` makes a set of movies new by removing every rating of them, either a random 10% or, on MovieLens, the ones first rated in the test period, then ranks all new movies for each user who liked one in the test period and compares the models with the random order and a genre-affinity heuristic. Tests check each piece by hand, that dropout only happens in training, and that unrated movies get the unknown id.
+
+```sh
+python bench/run_new_movies.py --data data/raw/ml-32m --mode first_rated_in_test --record "New movies, MovieLens 32M"
+```
+
+On synthetic data (10,000 users, 192 held-out movies) every content-aware scorer reaches about 0.2 Recall@10 against 0.05 for a random order, and the two-tower variants don't beat the genre heuristic. That is expected there, since the synthetic users' taste is a favourite genre and nothing else, so genre affinity is close to the best possible scorer; id dropout at 0.3 made no clear difference either. MovieLens, where tags and release years carry taste beyond genre, is the real test, and it runs locally like the other MovieLens runs.
 
 ## Running the tests
 
