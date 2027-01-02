@@ -20,7 +20,7 @@ Milestones from docs/SPEC.md split into 26 steps, each sized for one run. A run 
 - [x] Step 14 · M5 · Ranking features per (user, candidate) pair
 - [x] Step 15 · M5 · LightGBM LambdaRank baseline
 - [x] Step 16 · M5 · DCN-v2 ranking network and training
-- [ ] Step 17 · M5 · NDCG@10 comparison of the rankers over retrieved candidates
+- [x] Step 17 · M5 · NDCG@10 comparison of the rankers over retrieved candidates
 - [ ] Step 18 · M6 · Cold start for new users from a few ratings
 - [ ] Step 19 · M6 · Cold start for new movies from content features
 - [ ] Step 20 · M6 · Diversity re-rank across genres and its effect on the metrics

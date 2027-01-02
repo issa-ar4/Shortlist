@@ -16,6 +16,7 @@ from shortlist.ranking.lambdarank import (
     split_users,
     users_with_likes,
 )
+from shortlist.ranking.pairs import labelled_pairs, recall_at_k
 
 __all__ = [
     "FEATURES",
@@ -29,7 +30,9 @@ __all__ = [
     "attach_labels",
     "candidate_recall",
     "genre_profiles",
+    "labelled_pairs",
     "ndcg_at_k",
+    "recall_at_k",
     "ranking_features",
     "retrieve_candidates",
     "split_users",

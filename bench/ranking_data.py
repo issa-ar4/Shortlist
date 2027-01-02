@@ -33,7 +33,7 @@ import argparse
 import shlex
 import sys
 import tempfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -43,13 +43,7 @@ from shortlist.data.load import load_movielens
 from shortlist.data.splits import SplitConfig, cutoffs_at_quantiles, split_by_time
 from shortlist.data.synthetic import SyntheticSpec, write_synthetic
 from shortlist.eval.runner import append_results, machine
-from shortlist.ranking import (
-    FEATURES,
-    attach_labels,
-    candidate_recall,
-    ranking_features,
-    retrieve_candidates,
-)
+from shortlist.ranking import FEATURES, labelled_pairs
 from shortlist.retrieval import ExampleConfig, TowerConfig, TrainConfig, TwoTowerRecommender
 
 RESULTS = Path(__file__).with_name("RESULTS.md")
@@ -84,12 +78,9 @@ def build(data_dir: str, a: argparse.Namespace, log=print):
         ExampleConfig(target_horizon=10, max_examples=a.tt_max_examples, seed=a.seed),
         log=log,
     ).fit(splits.train)
-    users = sorted(set(splits.val.filter(pl.col("rating") >= 4.0)["userId"].to_list()))
-    log(f"retrieving {a.candidates} candidates for {len(users):,} users")
-    cands = retrieve_candidates(rec, users, a.candidates)
-    cutoff = splits.train["ts"].max() + timedelta(microseconds=1)
-    feats = attach_labels(ranking_features(cands, rec.tables, splits.train, cutoff), splits.val)
-    return ml.summary(), (val_start, test_start), cands, feats, candidate_recall(cands, splits.val)
+    log(f"retrieving {a.candidates} candidates for validation users")
+    feats, recall = labelled_pairs(rec, splits.train, splits.val, a.candidates)
+    return ml.summary(), (val_start, test_start), None, feats, recall
 
 
 def main(argv: list[str] | None = None) -> str:

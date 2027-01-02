@@ -168,6 +168,14 @@ python bench/train_dcn.py --pairs data/ranking/validation_pairs.parquet --record
 
 No ranking numbers are recorded yet. The synthetic dataset turned out to be no test of a ranker: within each user's 200 candidates, every order, retrieval's own included, scores an NDCG@10 of about 0.03, which is what a random order gets. Its users' later likes barely depend on anything the features can see, and with 60 to 300 held-out users the differences between orders are noise. A ranker run on it would report noise as a result, so the real comparison waits for the MovieLens pairs, the same local run as LambdaRank's.
 
+- Ranker comparison on the test period: `bench/compare_rankers.py` trains LambdaRank and DCN-v2 on the validation period's pairs and judges them once on the test period, which nothing earlier has touched. For the test pairs the two-tower model is refitted on train and validation together, as it would be before going live, and features are computed as of the test cutoff. It reports two numbers per order: NDCG@10 over each user's candidates, which judges the ranker alone, and Recall@10 of all the user's test likes, which also counts the likes retrieval never returned and so is what a user would see. The best single feature is chosen on validation, not on test. LambdaRank is left out of the table, with a note, where LightGBM isn't installed. Tests check the end-to-end recall by hand, including likes retrieval missed and users who liked nothing, and run the whole comparison on a small synthetic set.
+
+```sh
+python bench/compare_rankers.py --data data/raw/ml-32m --record "Rankers on the test period, MovieLens 32M"
+```
+
+It needs the MovieLens data, like the other ranking runs, so it is listed in bench/RESULTS.md to run locally.
+
 ## Running the tests
 
 Requires Python 3.12. The tests use a tiny generated archive, so they never touch the network.
@@ -192,7 +200,7 @@ On a Mac, `torch` and `faiss-cpu` each ship their own copy of the OpenMP library
 - [x] 2. Baselines: most popular, co-occurrence, ALS
 - [x] 3. Two-tower retrieval with logQ correction
 - [x] 4. Approximate search with FAISS
-- [ ] 5. Ranking: LightGBM LambdaRank and DCN-v2
+- [x] 5. Ranking: LightGBM LambdaRank and DCN-v2
 - [ ] 6. Cold start and diversity
 - [ ] 7. Serving: API, demo page, load test
 - [ ] 8. Final results and one-command rebuild
