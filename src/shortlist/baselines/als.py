@@ -148,6 +148,42 @@ class ALS:
             return None
         return self.item_factors @ self.user_factors[u]
 
+    def fold_in(self, ratings: pl.DataFrame) -> torch.Tensor | None:
+        """The vector a new user would get from ``ratings`` with the movie
+        vectors held fixed: the same solve as one user's half of an ALS
+        iteration, so no retraining is needed. None if they liked no movie
+        the model knows."""
+        liked = ratings.filter(pl.col("rating") >= self.threshold)["movieId"].unique().to_list()
+        idx = [self.movie_index[m] for m in liked if m in self.movie_index]
+        if not idx:
+            return None
+        y = self.item_factors[torch.tensor(idx)]
+        k = self.factors
+        if getattr(self, "_gram", None) is None or self._gram.shape[0] != k:
+            self._gram = self.item_factors.T @ self.item_factors + self.regularization * torch.eye(
+                k
+            )
+        a = self._gram + self.alpha * (y.T @ y)
+        return torch.linalg.solve(a, (1.0 + self.alpha) * y.sum(dim=0))
+
+    def recommend_from(self, ratings: pl.DataFrame, k: int) -> list[int]:
+        """For someone known only by ``ratings`` (movieId, rating, ts): the
+        top movies for their folded-in vector, then popular ones to fill."""
+        seen = set(ratings["movieId"].to_list())
+        vec = self.fold_in(ratings)
+        picked: list[int] = []
+        if vec is not None:
+            order = torch.sort(self.item_factors @ vec, descending=True, stable=True).indices
+            for j in order.tolist():
+                if len(picked) == k:
+                    break
+                m = self.movie_ids[j]
+                if m not in seen:
+                    picked.append(m)
+        if len(picked) < k:
+            picked += self.popular.top(k - len(picked), seen | set(picked))
+        return picked
+
     def recommend(self, user_ids: Sequence[int], k: int) -> Mapping[int, list[int]]:
         out = {}
         for user in user_ids:

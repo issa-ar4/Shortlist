@@ -337,8 +337,36 @@ python bench/ranking_data.py --data data/raw/ml-32m --out data/ranking --record 
 python bench/train_lambdarank.py --pairs data/ranking/validation_pairs.parquet --record "LambdaRank, MovieLens 32M"
 python bench/train_dcn.py --pairs data/ranking/validation_pairs.parquet --record "DCN-v2, MovieLens 32M"
 python bench/compare_rankers.py --data data/raw/ml-32m --record "Rankers on the test period, MovieLens 32M"
+python bench/run_cold_start.py --data data/raw/ml-32m --record "Cold-start users, MovieLens 32M"
 ```
 
 The last one fits the two-tower model twice (on train, then on train and validation), so it takes about two hours; `--tt-max-examples 2000000` cuts that to minutes.
 
 The synthetic pairs aren't recorded for either ranker on purpose: on them every order of a user's candidates, retrieval's included, scores about 0.03 NDCG@10, a random order's score, so a ranker's number there would be noise. This note can be deleted once the MovieLens sections are recorded.
+## Cold-start users, synthetic data, 10,000 users and 2,000 movies
+
+- Date: 2027-01-02 01:45 UTC
+- Machine: os Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39; cpu Intel(R) Xeon(R) Processor @ 2.30GHz, 4 threads; ram 16 GiB; python 3.12.3; torch 2.16.0+cu132; polars 2.2.0
+- Command: `python bench/run_cold_start.py --synthetic --users 10000 --movies 2000 --record 'Cold-start users, synthetic data, 10,000 users and 2,000 movies'`
+- Data: 10,000 users, 2,000 movies, 2,000 rated_movies, 343,179 ratings, 154,781 positives, 40 tags
+- Models fitted on train (before 2016-07-28). 444 cold-start users, none of them in train, with a like after their first 10 ratings; only their ratings before 2016-07-28 are used.
+
+| model | ratings given | Recall@10 | Recall@100 | NDCG@10 | NDCG@100 |
+|---|---|---|---|---|---|
+| popular | 1 | 0.0066 | 0.0676 | 0.0073 | 0.0288 |
+| popular | 3 | 0.0066 | 0.0676 | 0.0073 | 0.0288 |
+| popular | 5 | 0.0066 | 0.0679 | 0.0073 | 0.0289 |
+| popular | 10 | 0.0066 | 0.0680 | 0.0073 | 0.0290 |
+| cooccurrence | 1 | 0.0084 | 0.0957 | 0.0090 | 0.0395 |
+| cooccurrence | 3 | 0.0142 | 0.1116 | 0.0136 | 0.0489 |
+| cooccurrence | 5 | 0.0201 | 0.1362 | 0.0188 | 0.0585 |
+| cooccurrence | 10 | 0.0177 | 0.1447 | 0.0200 | 0.0637 |
+| als | 1 | 0.0092 | 0.0895 | 0.0088 | 0.0380 |
+| als | 3 | 0.0152 | 0.1088 | 0.0150 | 0.0490 |
+| als | 5 | 0.0156 | 0.1297 | 0.0166 | 0.0556 |
+| als | 10 | 0.0186 | 0.1467 | 0.0174 | 0.0623 |
+| two_tower | 1 | 0.0117 | 0.1070 | 0.0130 | 0.0467 |
+| two_tower | 3 | 0.0192 | 0.1603 | 0.0191 | 0.0680 |
+| two_tower | 5 | 0.0228 | 0.1752 | 0.0217 | 0.0760 |
+| two_tower | 10 | 0.0216 | 0.1973 | 0.0251 | 0.0860 |
+

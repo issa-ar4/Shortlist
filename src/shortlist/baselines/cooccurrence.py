@@ -129,6 +129,38 @@ class ItemCooccurrence:
             scores.index_add_(0, self.nbr_ids[i], self.nbr_sims[i].double())
         return scores
 
+    def recommend_from(self, ratings: pl.DataFrame, k: int) -> list[int]:
+        """For someone known only by ``ratings`` (movieId, rating, ts): movies
+        similar to the ones they liked, newest likes counting as the history
+        a training user's would, then popular ones to fill the list."""
+        liked = (
+            ratings.filter(pl.col("rating") >= self.threshold)
+            .sort("ts", "movieId")["movieId"]
+            .to_list()
+        )
+        history = [self.index[m] for m in liked if m in self.index][-self.history_len :]
+        return self._pick(self._scores_for(history), set(ratings["movieId"].to_list()), k)
+
+    def _scores_for(self, history: list[int]) -> torch.Tensor:
+        scores = torch.zeros(len(self.movie_ids), dtype=torch.float64)
+        for i in history:
+            scores.index_add_(0, self.nbr_ids[i], self.nbr_sims[i].double())
+        return scores
+
+    def _pick(self, scores: torch.Tensor, seen: set[int], k: int) -> list[int]:
+        picked: list[int] = []
+        if scores.numel():
+            order = _top_rows(scores[:, None], scores.numel())[:, 0]
+            for j in order.tolist():
+                if len(picked) == k or scores[j] <= 0:
+                    break
+                m = self.movie_ids[j]
+                if m not in seen:
+                    picked.append(m)
+        if len(picked) < k:
+            picked += self.popular.top(k - len(picked), seen | set(picked))
+        return picked
+
     def recommend(self, user_ids: Sequence[int], k: int) -> Mapping[int, list[int]]:
         out = {}
         for u in user_ids:

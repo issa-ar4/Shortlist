@@ -219,6 +219,34 @@ class TwoTowerRecommender:
         self.model.eval()
         return self.model.users(inputs)
 
+    @torch.no_grad()
+    def vectors_from_ratings(self, ratings: Sequence[pl.DataFrame]) -> torch.Tensor:
+        """User vectors for people known only by their ratings (movieId,
+        rating, ts), built the way a training user's are: their liked movies
+        in time order as the history, and their counts and mean rating. No
+        retraining is needed; the user tower just reads the new history."""
+        histories, n_ratings, n_likes, means = [], [], [], []
+        for r in ratings:
+            liked = r.filter(pl.col("rating") >= POSITIVE_THRESHOLD).sort("ts", "movieId")
+            histories.append(liked["movieId"].to_list())
+            n_ratings.append(r.height)
+            n_likes.append(liked.height)
+            means.append(float(r["rating"].mean()) if r.height else None)
+        inputs = UserInputs.from_histories(
+            histories, self.vocab, self.tower.history_len, n_ratings, n_likes, means
+        )
+        self.model.eval()
+        return self.model.users(inputs)
+
+    def recommend_from(self, ratings: pl.DataFrame, k: int) -> list[int]:
+        """For someone known only by ``ratings``: the top movies for the
+        vector :meth:`vectors_from_ratings` gives them, skipping what they rated."""
+        vec = self.vectors_from_ratings([ratings])
+        scores = self.model.scores(vec, self.item_vecs, self.item_bias)[0]
+        seen = set(ratings["movieId"].to_list())
+        top = torch.topk(scores, min(len(self.movie_ids), k + len(seen))).indices.tolist()
+        return [self.movie_ids[j] for j in top if self.movie_ids[j] not in seen][:k]
+
     def recommend_scored(
         self, user_ids: Sequence[int], k: int
     ) -> dict[int, list[tuple[int, float]]]:

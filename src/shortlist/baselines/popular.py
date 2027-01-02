@@ -57,6 +57,11 @@ class MostPopular:
                 out.append(m)
         return out
 
+    def recommend_from(self, ratings: pl.DataFrame, k: int) -> list[int]:
+        """For someone known only by ``ratings`` (movieId, rating, ts): the
+        most popular movies they haven't rated."""
+        return self.top(k, set(ratings["movieId"].to_list()))
+
     def recommend(self, user_ids: Sequence[int], k: int) -> Mapping[int, list[int]]:
         empty: set[int] = set()
         return {u: self.top(k, self.seen.get(u, empty)) for u in user_ids}

@@ -176,6 +176,14 @@ python bench/compare_rankers.py --data data/raw/ml-32m --record "Rankers on the 
 
 It needs the MovieLens data, like the other ranking runs, so it is listed in bench/RESULTS.md to run locally.
 
+- Cold start for new users: `shortlist.eval.cold_start` replays each held-out cold-start user as if they had just signed up. A model gets their first 1, 3, 5 or 10 ratings and is judged on the movies they liked afterwards, the same later likes at every count, so a rise comes from the extra ratings and not an easier target. Every model answers through `recommend_from(ratings, k)` without retraining: popular skips what they rated, co-occurrence sums similarity to their likes, ALS folds them in with the same least-squares solve as one user's half of an ALS iteration, and the two-tower model feeds their likes to the user tower as a history. Tests check each of these against what a training user with the same ratings gets, and the ALS fold-in against the half step itself.
+
+```sh
+python bench/run_cold_start.py --data data/raw/ml-32m --record "Cold-start users, MovieLens 32M"
+```
+
+On synthetic data (10,000 users, 444 of them cold-start), the two-tower model does best from 3 ratings on: Recall@100 rises from 0.107 with one rating to 0.197 with ten, against 0.068 for popular at every count. Co-occurrence and ALS land between them. The full table is in bench/RESULTS.md.
+
 ## Running the tests
 
 Requires Python 3.12. The tests use a tiny generated archive, so they never touch the network.
